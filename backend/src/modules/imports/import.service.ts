@@ -35,7 +35,18 @@ export class ImportService {
     private readonly xtbCredentials: XtbPdfCredentialService = xtbPdfCredentialService,
   ) {}
 
-  list(userId: string) { return this.repository.list(userId); }
+  async list(userId: string) {
+    const batches = await this.repository.list(userId);
+    return batches.map(({ rows, ...batch }) => {
+      const normalized = asObject(rows[0]?.normalizedData ?? null);
+      const executedAt = typeof normalized['executedAt'] === 'string' ? normalized['executedAt'] : '';
+      const documentDate = /^(\d{4}-\d{2}-\d{2})/.exec(executedAt)?.[1] ?? null;
+      const isXtb = batch.source === 'XTB_DOCUMENT'
+        || batch.account?.broker.slug.toLowerCase() === 'xtb'
+        || String(normalized['broker'] ?? '').toLowerCase() === 'xtb';
+      return { ...batch, documentDate: isXtb ? documentDate : null };
+    });
+  }
 
   async get(userId: string, id: string) {
     const batch = await this.repository.getBatch(userId, id);

@@ -100,6 +100,8 @@ export interface ImportBatch {
   reviewRows: number;
   errorMessage?: string;
   createdAt: string;
+  documentDate?: string | null;
+  emailMessage?: { receivedAt: string } | null;
   account?: BrokerAccount;
   rows?: ImportRow[];
   _count?: { rows: number };

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { ActivatedRoute } from '@angular/router';
@@ -12,6 +12,15 @@ export class ImportsPage {
   private readonly route = inject(ActivatedRoute);
   @ViewChild('fileInput') fileInput?: ElementRef<HTMLInputElement>;
   readonly imports = signal<ImportBatch[]>([]);
+  readonly historyOrder = signal<'newest' | 'oldest'>('newest');
+  readonly sortedImports = computed(() => {
+    const direction = this.historyOrder() === 'oldest' ? 1 : -1;
+    return [...this.imports()].sort((left, right) => {
+      const byReceivedDate = this.arrivalAt(left).getTime() - this.arrivalAt(right).getTime();
+      if (byReceivedDate !== 0) return byReceivedDate * direction;
+      return left.id.localeCompare(right.id) * direction;
+    });
+  });
   readonly accounts = signal<BrokerAccount[]>([]);
   readonly selectedBatch = signal<ImportBatch | null>(null);
   readonly loading = signal(true);
@@ -159,6 +168,14 @@ export class ImportsPage {
   }
 
   selectedXtbPasswordStatus() { return this.xtbPasswords().find((status) => status.accountId === this.xtbAccountId); }
+
+  arrivalAt(batch: ImportBatch) { return new Date(batch.emailMessage?.receivedAt ?? batch.createdAt); }
+  displayedHistoryDate(batch: ImportBatch) {
+    if (!batch.documentDate) return this.arrivalAt(batch);
+    const [year, month, day] = batch.documentDate.split('-').map(Number);
+    return new Date(year!, month! - 1, day!, 12);
+  }
+  arrivalLabel(batch: ImportBatch) { return batch.emailMessage?.receivedAt ? 'Correo recibido' : 'Documento cargado'; }
 
   goToXtbPassword() { document.querySelector('#xtb-credentials')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 

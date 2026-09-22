@@ -3,11 +3,20 @@ import { prisma } from '../../shared/database/prisma.js';
 
 export class ImportRepository {
   list(userId: string) {
-    return prisma.importBatch.findMany({ where: { userId }, include: { account: { include: { broker: true } }, _count: { select: { rows: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    return prisma.importBatch.findMany({
+      where: { userId },
+      include: {
+        account: { include: { broker: true } },
+        emailMessage: { select: { receivedAt: true } },
+        rows: { orderBy: { rowNumber: 'asc' }, take: 1, select: { normalizedData: true } },
+        _count: { select: { rows: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   getBatch(userId: string, id: string) {
-    return prisma.importBatch.findFirst({ where: { id, userId }, include: { account: { include: { broker: true } }, rows: { orderBy: { rowNumber: 'asc' }, include: { transaction: { select: { id: true } } } } } });
+    return prisma.importBatch.findFirst({ where: { id, userId }, include: { account: { include: { broker: true } }, emailMessage: { select: { receivedAt: true } }, rows: { orderBy: { rowNumber: 'asc' }, include: { transaction: { select: { id: true } } } } } });
   }
 
   findByFileHash(userId: string, fileHash: string) {

@@ -73,4 +73,27 @@ describe('ImportService - fallos XTB visibles', () => {
     expect(repository.deleteImportBatches).toHaveBeenCalledWith(['old-failed-batch']);
     expect(repository.createBatch).toHaveBeenCalledWith(expect.objectContaining({ emailMessageId: 'email-1' }));
   });
+
+  it('reanaliza un correo conocido cuando su historial fue limpiado', async () => {
+    const repository = {
+      createEmailMessage: vi.fn().mockResolvedValue({ message: { id: 'email-1' }, duplicate: true }),
+      listImportsByEmail: vi.fn().mockResolvedValue([]),
+      deleteImportBatches: vi.fn(),
+      findAccount: vi.fn().mockResolvedValue({ id: 'xtb-account-1', broker: { slug: 'xtb' } }),
+      createBatch: vi.fn().mockResolvedValue({ id: 'rebuilt-batch' }),
+      updateBatch: vi.fn().mockResolvedValue({}),
+      markEmailProcessed: vi.fn().mockResolvedValue({}),
+      deleteEmailMessage: vi.fn(),
+    };
+    const service = new ImportService(repository as never, {} as never, { candidates: vi.fn().mockResolvedValue([]) } as never);
+
+    await expect(service.processOutlookMime('user-1', 'connection-1', {
+      externalId: '<xtb-1>', sender: 'dailystatements@mail.xtb.com', subject: 'Confirmacion de ejecucion de orden - 53604716',
+      receivedAt: new Date('2026-09-04T06:57:54Z'), mime: xtbMime(),
+    })).rejects.toMatchObject({ code: 'PDF_PASSWORD_REQUIRED' });
+
+    expect(repository.listImportsByEmail).toHaveBeenCalledWith('email-1');
+    expect(repository.deleteImportBatches).not.toHaveBeenCalled();
+    expect(repository.createBatch).toHaveBeenCalledWith(expect.objectContaining({ emailMessageId: 'email-1' }));
+  });
 });

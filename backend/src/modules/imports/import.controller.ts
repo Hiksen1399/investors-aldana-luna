@@ -13,6 +13,7 @@ export class ImportController {
   ) {}
 
   list = async (req: Request, res: Response) => res.json({ data: await this.service.list(req.auth!.userId) });
+  clearHistory = async (req: Request, res: Response) => res.json({ data: await this.service.clearHistory(req.auth!.userId) });
   get = async (req: Request, res: Response) => {
     const { id } = batchIdParamsSchema.parse(req.params);
     res.json({ data: await this.service.get(req.auth!.userId, id) });

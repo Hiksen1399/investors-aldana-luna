@@ -176,6 +176,17 @@ export class ImportRepository {
   deleteImportBatches(ids: string[]) {
     return prisma.importBatch.deleteMany({ where: { id: { in: ids } } });
   }
+
+  clearHistory(userId: string) {
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.importRow.findMany({ where: { batch: { userId } }, select: { id: true } });
+      const preservedTransactions = rows.length
+        ? await tx.transaction.updateMany({ where: { importRowId: { in: rows.map((row) => row.id) } }, data: { importRowId: null } })
+        : { count: 0 };
+      const deleted = await tx.importBatch.deleteMany({ where: { userId } });
+      return { deleted: deleted.count, preservedTransactions: preservedTransactions.count };
+    });
+  }
 }
 
 export const importRepository = new ImportRepository();

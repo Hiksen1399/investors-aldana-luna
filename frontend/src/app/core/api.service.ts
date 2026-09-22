@@ -28,6 +28,7 @@ export class ApiService {
   createTransaction(input: Record<string, unknown>) { return this.http.post<{ data: Transaction }>(`${this.base}/transactions`, input); }
   deleteTransaction(id: string) { return this.http.delete(`${this.base}/transactions/${id}`); }
   imports() { return this.http.get<{ data: ImportBatch[] }>(`${this.base}/imports`); }
+  clearImportHistory() { return this.http.delete<{ data: { deleted: number; preservedTransactions: number } }>(`${this.base}/imports/history`); }
   importBatch(id: string) { return this.http.get<{ data: ImportBatch }>(`${this.base}/imports/${id}`); }
   uploadImport(data: FormData) { return this.http.post<{ data: ImportBatch }>(`${this.base}/imports/files`, data); }
   updateImportRow(id: string, data: Record<string, unknown>) { return this.http.patch<{ data: ImportRow }>(`${this.base}/import-rows/${id}`, data); }

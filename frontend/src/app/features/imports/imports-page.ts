@@ -26,6 +26,7 @@ export class ImportsPage {
   readonly loading = signal(true);
   readonly uploading = signal(false);
   readonly confirming = signal(false);
+  readonly clearingHistory = signal(false);
   readonly connectingOutlook = signal(false);
   readonly syncingOutlook = signal(false);
   readonly error = signal('');
@@ -81,6 +82,21 @@ export class ImportsPage {
         this.uploading.set(false); this.selectedBatch.set(batch); this.success.set(batch.duplicateBatch ? 'Este archivo ya había sido procesado. Abrimos su resultado anterior.' : `Detectamos ${batch.totalRows} operación(es). Revisa y confirma.`); this.documentPassword = ''; this.load();
       },
       error: (error) => { this.uploading.set(false); this.error.set(error.error?.error?.message ?? 'No pudimos procesar el archivo.'); },
+    });
+  }
+
+  clearHistory() {
+    const total = this.imports().length;
+    if (!total || this.clearingHistory()) return;
+    const confirmed = window.confirm(`Se eliminarán ${total} proceso(s) del historial y sus revisiones pendientes. Las inversiones ya registradas permanecerán intactas. ¿Deseas continuar?`);
+    if (!confirmed) return;
+    this.clearingHistory.set(true); this.error.set(''); this.success.set('');
+    this.api.clearImportHistory().subscribe({
+      next: ({ data }) => {
+        this.clearingHistory.set(false); this.imports.set([]); this.selectedBatch.set(null);
+        this.success.set(`Historial limpiado: ${data.deleted} proceso(s) eliminados. Tus inversiones siguen intactas y puedes reconstruir la lista con “Buscar e importar”.`);
+      },
+      error: (error) => { this.clearingHistory.set(false); this.error.set(error.error?.error?.message ?? 'No pudimos limpiar el historial.'); },
     });
   }
 

@@ -18,6 +18,7 @@ router.post('/inbound/email', importController.inbound);
 router.get('/outlook/callback', importController.outlookCallback);
 router.use(authenticate);
 router.get('/', importController.list);
+router.delete('/history', importController.clearHistory);
 router.post('/files', upload.single('file'), importController.upload);
 router.get('/outlook/status', importController.outlookStatus);
 router.post('/outlook/connect', importController.outlookConnect);

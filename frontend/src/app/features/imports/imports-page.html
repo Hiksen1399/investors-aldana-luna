@@ -59,6 +59,7 @@
       <div><span>HISTORIAL</span><h2>Historial de importaciones</h2></div>
       <div class="history-tools">
         <small>{{imports().length}} procesos</small>
+        <button type="button" class="clear-history" (click)="clearHistory()" [disabled]="!imports().length||clearingHistory()"><i class="bi" [class.bi-trash3]="!clearingHistory()" [class.bi-arrow-clockwise]="clearingHistory()"></i>{{clearingHistory()?'Limpiando…':'Limpiar historial'}}</button>
         <label><i class="bi bi-arrow-down-up"></i><span>Ordenar</span><select [ngModel]="historyOrder()" (ngModelChange)="historyOrder.set($event)"><option value="newest">Más recientes primero</option><option value="oldest">Más antiguos primero</option></select></label>
       </div>
     </header>

@@ -48,6 +48,8 @@ export class ImportService {
     });
   }
 
+  clearHistory(userId: string) { return this.repository.clearHistory(userId); }
+
   async get(userId: string, id: string) {
     const batch = await this.repository.getBatch(userId, id);
     if (!batch) throw new HttpError(404, 'No encontramos esa importación.', 'IMPORT_NOT_FOUND');
@@ -201,14 +203,16 @@ export class ImportService {
     const contentHash = hash(input.mime);
     const email = await this.repository.createEmailMessage({ connectionId, externalId: input.externalId, sender: input.sender, subject: input.subject, receivedAt: input.receivedAt, contentHash });
     if (email.duplicate) {
-      const xtbAccountNumber = xtbExecutionAccountNumber(input.sender, input.subject);
-      if (!xtbAccountNumber) return { duplicate: true as const, batch: null };
       const previousImports = await this.repository.listImportsByEmail(email.message.id);
-      const retryableImports = previousImports.filter((batch) => batch.status === 'FAILED' || (
-        !batch.rows.some((row) => row.transaction) && batch.rows.some((row) => this.isMalformedXtbRow(row.normalizedData))
-      ));
-      if (!retryableImports.length) return { duplicate: true as const, batch: null };
-      await this.repository.deleteImportBatches(retryableImports.map((batch) => batch.id));
+      if (previousImports.length) {
+        const xtbAccountNumber = xtbExecutionAccountNumber(input.sender, input.subject);
+        if (!xtbAccountNumber) return { duplicate: true as const, batch: null };
+        const retryableImports = previousImports.filter((batch) => batch.status === 'FAILED' || (
+          !batch.rows.some((row) => row.transaction) && batch.rows.some((row) => this.isMalformedXtbRow(row.normalizedData))
+        ));
+        if (!retryableImports.length) return { duplicate: true as const, batch: null };
+        await this.repository.deleteImportBatches(retryableImports.map((batch) => batch.id));
+      }
     }
     try {
       const passwordCandidates = await this.xtbCredentials.candidates(userId);

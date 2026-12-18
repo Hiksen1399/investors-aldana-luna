@@ -32,6 +32,7 @@
     "bootstrap-icons": "^1.13.1",
     "echarts": "^6.0.0",
     "lightweight-charts": "^5.2.0",
+    "marked": "^18.4.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"

@@ -1,0 +1,18 @@
+import { session, json } from './smoke.mjs';
+const { token } = await session();
+const accounts = (await json('GET', '/broker-accounts', token)).data;
+const xtb = accounts.find((a) => /xtb/i.test(a.broker.slug));
+const created = (await json('POST', '/transactions', token, { accountId: xtb.id, type: 'TRADE', side: 'BUY', tradeAt: '2026-12-15T15:00:00Z', quantity: '2', unitPrice: '210', currencyCode: 'EUR', asset: { ticker: 'SAP', name: 'SAP SE', type: 'STOCK', exchange: 'XETR' }, notes: 'QA SPEC-001' })).data;
+console.log('transacción creada; activo', created.asset.ticker, created.asset.id);
+await new Promise((r) => setTimeout(r, 9000));
+const mapping = (await json('GET', `/market-data/assets/${created.asset.id}/mapping`, token)).data;
+console.log('resolución:', mapping.asset.priceResolution, '| mapeos:', JSON.stringify(mapping.mappings), '| canEdit:', mapping.canEdit);
+const portfolio = (await json('GET', '/portfolios', token)).data[0];
+const live = (await json('GET', `/portfolios/${portfolio.id}/live-summary`, token)).data;
+console.log('sin precio:', live.unpricedPositions);
+for (const p of live.positions) console.log(`  ${p.symbol.padEnd(5)} ${p.priceStatus.padEnd(11)} ${String(p.provider).padEnd(12)} precio=${p.currentPrice} valor=${p.marketValue} noRealizada=${p.unrealizedGain} delayed=${p.isDelayed} var=${p.percentChange}`);
+const cands = (await json('GET', `/market-data/assets/${created.asset.id}/candidates?q=SAP`, token)).data;
+console.log('candidatos:', cands.candidates.slice(0, 4).map((c) => `${c.provider}:${c.providerSymbol}(${c.country},${c.currency},${c.score})`).join(' | '));
+const r = await fetch('http://localhost:3000/api/market-data/assets/' + created.asset.id + '/mapping', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ provider: 'twelve-data', providerSymbol: 'SAP:XETR' }) });
+console.log('PUT SAP:XETR →', r.status, (await r.json()).error?.message);
+console.log('providers:', JSON.stringify((await json('GET', '/market-data/providers', token)).data));

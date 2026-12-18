@@ -134,15 +134,7 @@ export class ImportService {
             update: { assetId: transaction.assetId, exchangeCode: normalized.exchange, active: true },
             create: { assetId: transaction.assetId, provider: sourceProvider, providerSymbol: normalized.sourceSymbol, exchangeCode: normalized.exchange },
           });
-          await prisma.assetProviderSymbol.upsert({
-            where: { provider_providerSymbol: { provider: 'twelve-data', providerSymbol: normalized.providerSymbol } },
-            update: { assetId: transaction.assetId, exchangeCode: normalized.exchange, active: true },
-            create: { assetId: transaction.assetId, provider: 'twelve-data', providerSymbol: normalized.providerSymbol, exchangeCode: normalized.exchange },
-          });
-          await prisma.assetProviderSymbol.updateMany({
-            where: { assetId: transaction.assetId, provider: 'twelve-data', providerSymbol: { not: normalized.providerSymbol } },
-            data: { active: false },
-          });
+          // SPEC-001: el símbolo de Twelve Data ya quedó como pista en transactionService.create; la resolución validada lo confirma.
         }
         imported++;
       } catch (error) {

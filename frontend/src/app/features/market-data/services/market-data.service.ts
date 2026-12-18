@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { environment } from '../../../../environments/environment';
-import type { HistoricalMarketPrice, LivePortfolioSummary, MarketQuote } from '../models/market-data.models';
+import type { AssetMapping, HistoricalMarketPrice, LivePortfolioSummary, MappingCandidate, MarketQuote } from '../models/market-data.models';
 
 @Injectable({ providedIn: 'root' })
 export class MarketDataService {
@@ -19,6 +19,18 @@ export class MarketDataService {
   history(assetId: string, interval: string, from: string, to: string) {
     const params = new HttpParams().set('interval', interval).set('from', from).set('to', to);
     return this.http.get<{ data: HistoricalMarketPrice[] }>(`${this.base}/market-data/assets/${assetId}/history`, { params });
+  }
+
+  mapping(assetId: string) {
+    return this.http.get<{ data: AssetMapping }>(`${this.base}/market-data/assets/${assetId}/mapping`);
+  }
+
+  candidates(assetId: string, query: string) {
+    return this.http.get<{ data: { query: string; candidates: MappingCandidate[]; errors: Array<{ provider: string; message: string }> } }>(`${this.base}/market-data/assets/${assetId}/candidates`, { params: { q: query } });
+  }
+
+  updateMapping(assetId: string, body: { provider: string; providerSymbol: string; exchange?: string | null; quoteCurrency?: string | null }) {
+    return this.http.put<{ data: AssetMapping }>(`${this.base}/market-data/assets/${assetId}/mapping`, body);
   }
 
   liveSummary(portfolioId: string) {

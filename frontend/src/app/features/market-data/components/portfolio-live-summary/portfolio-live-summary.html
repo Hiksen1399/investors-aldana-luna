@@ -9,5 +9,8 @@
     <button (click)="store.refresh()" [disabled]="store.refreshing()" title="Actualizar precios"><i class="bi bi-arrow-clockwise" [class.spin]="store.refreshing()"></i></button>
   </section>
 }
+@if (store.summary()?.unpricedPositions; as unpriced) {
+  <p class="live-warning"><i class="bi bi-info-circle"></i> {{ unpriced }} {{ unpriced === 1 ? 'posición no tiene' : 'posiciones no tienen' }} precio de mercado y se valora{{ unpriced === 1 ? '' : 'n' }} al costo. Puedes corregir su símbolo en la tabla de posiciones.</p>
+}
 @if (store.error()) { <p class="live-warning"><i class="bi bi-exclamation-circle"></i> {{ store.error() }}</p> }
 

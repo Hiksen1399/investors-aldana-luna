@@ -12,13 +12,15 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "market-data:revalidate": "tsx src/scripts/revalidate-market-data.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@azure/msal-node": "^5.4.0",
+    "@google/genai": "^3.9.0",
     "@prisma/client": "^6.19.0",
     "argon2": "^0.44.0",
     "axios": "^1.18.1",

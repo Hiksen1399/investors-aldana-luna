@@ -4,6 +4,7 @@ import { prisma } from '../../shared/database/prisma.js';
 import { requireAccountAccess } from '../../shared/authz/membership.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { rebuildLots } from './lot.service.js';
+import { schedulePriceResolution } from '../market-data/services/asset-price-resolver.service.js';
 
 type TransactionInput = {
   accountId: string;
@@ -22,32 +23,34 @@ type TransactionInput = {
   currencyCode: string;
   externalId?: string;
   notes?: string;
-  source?: 'MANUAL' | 'HAPI_EMAIL' | 'XTB_DOCUMENT' | 'OUTLOOK' | 'FILE' | 'API';
+  source?: 'MANUAL' | 'HAPI_EMAIL' | 'XTB_DOCUMENT' | 'OUTLOOK' | 'FILE' | 'API' | 'AI_ASSISTANT';
   importRowId?: string;
 };
+
+/**
+ * SPEC-001 RF-03: un símbolo explícito (importación o asistente) se guarda solo como PISTA sin validar;
+ * la resolución validada (asset-price-resolver) lo confirma cotizándolo. Nunca pisa un mapeo manual o ya validado.
+ */
+async function saveMappingHint(tx: Prisma.TransactionClient, assetId: string, provider: string, providerSymbol: string, exchange?: string) {
+  const current = await tx.assetProviderSymbol.findUnique({ where: { assetId_provider: { assetId, provider } } });
+  if (current && (current.origin === 'MANUAL' || (current.validatedAt && current.active))) return;
+  const owner = await tx.assetProviderSymbol.findUnique({ where: { provider_providerSymbol: { provider, providerSymbol } }, select: { assetId: true } });
+  if (owner && owner.assetId !== assetId) return;
+  await tx.assetProviderSymbol.upsert({
+    where: { assetId_provider: { assetId, provider } },
+    update: { providerSymbol, exchangeCode: exchange ?? null, origin: 'AUTO', validatedAt: null, active: true },
+    create: { assetId, provider, providerSymbol, exchangeCode: exchange ?? null, origin: 'AUTO' },
+  });
+}
 
 async function resolveAssetId(tx: Prisma.TransactionClient, input: TransactionInput) {
   if (input.assetId) return input.assetId;
   if (!input.asset) return undefined;
-  const { providerSymbol: explicitProviderSymbol, ...assetData } = input.asset;
-  const providerSymbol = explicitProviderSymbol ?? input.asset.ticker;
+  const { providerSymbol, ...assetData } = input.asset;
   const existing = await tx.asset.findFirst({ where: { ticker: input.asset.ticker, currencyCode: input.currencyCode, exchange: input.asset.exchange ?? null } });
-  if (existing) {
-    await tx.assetProviderSymbol.upsert({
-      where: { provider_providerSymbol: { provider: 'twelve-data', providerSymbol } },
-      update: { assetId: existing.id, exchangeCode: input.asset.exchange, active: true },
-      create: { assetId: existing.id, provider: 'twelve-data', providerSymbol, exchangeCode: input.asset.exchange },
-    });
-    return existing.id;
-  }
-  const created = await tx.asset.create({
-    data: {
-      ...assetData,
-      currencyCode: input.currencyCode,
-      providerSymbols: { create: { provider: 'twelve-data', providerSymbol, exchangeCode: input.asset.exchange } },
-    },
-  });
-  return created.id;
+  const assetId = existing?.id ?? (await tx.asset.create({ data: { ...assetData, currencyCode: input.currencyCode } })).id;
+  if (providerSymbol) await saveMappingHint(tx, assetId, 'twelve-data', providerSymbol, input.asset.exchange);
+  return assetId;
 }
 
 export const transactionService = {
@@ -80,7 +83,7 @@ export const transactionService = {
 
   async create(userId: string, input: TransactionInput) {
     await requireAccountAccess(userId, input.accountId, true);
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const assetId = await resolveAssetId(tx, input);
       const grossAmount = input.grossAmount ?? new Decimal(input.quantity ?? 0).mul(input.unitPrice ?? 0).toString();
       const created = await tx.transaction.create({
@@ -109,6 +112,9 @@ export const transactionService = {
       await tx.auditLog.create({ data: { actorUserId: userId, action: 'TRANSACTION_CREATE', entityType: 'transaction', entityId: created.id } });
       return created;
     });
+    // SPEC-001 RF-06: precio inmediato del activo, en segundo plano (manual, importación o asistente).
+    schedulePriceResolution(result.assetId);
+    return result;
   },
 
   async update(userId: string, id: string, input: { status?: 'PENDING' | 'CONFIRMED' | 'CANCELLED'; tradeAt?: string; quantity?: string; unitPrice?: string; grossAmount?: string; fees?: string; taxes?: string; notes?: string | null }) {

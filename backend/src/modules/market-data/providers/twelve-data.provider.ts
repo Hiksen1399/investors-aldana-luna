@@ -56,6 +56,11 @@ export class TwelveDataProvider implements MarketDataProvider {
     };
   }
 
+  async getExchangeRate(base: string, quote: string) {
+    const value = await this.getQuote(`${base}/${quote}`);
+    return { rate: value.price, at: value.providerTimestamp ?? value.fetchedAt };
+  }
+
   async getQuotes(symbols: string[]): Promise<MarketQuote[]> {
     return Promise.all([...new Set(symbols)].map((symbol) => this.getQuote(symbol)));
   }
@@ -121,6 +126,7 @@ export class TwelveDataProvider implements MarketDataProvider {
 
   private throwProviderResponse(code: number | undefined, message: string): never {
     const normalized = message.toLowerCase();
+    if (normalized.includes('available starting with') || normalized.includes('upgrad') || normalized.includes('pro plan')) throw new MarketDataProviderError('PLAN_RESTRICTED', 'El plan actual del proveedor no incluye ese mercado.', false);
     if (code === 401 || normalized.includes('api key')) throw new MarketDataProviderError('INVALID_PROVIDER_KEY', 'La configuración del proveedor de precios no es válida.', false);
     if (code === 429 || normalized.includes('limit') || normalized.includes('credits')) throw new MarketDataProviderError('RATE_LIMIT_EXCEEDED', 'Se alcanzó temporalmente el límite del proveedor.', true);
     if (code === 404 || normalized.includes('symbol') || normalized.includes('not found')) throw new MarketDataProviderError('SYMBOL_NOT_FOUND', 'El proveedor no encontró el símbolo solicitado.', false);
@@ -128,6 +134,11 @@ export class TwelveDataProvider implements MarketDataProvider {
   }
 
   private fromAxiosError(error: AxiosError): MarketDataProviderError {
+    // Twelve Data responde algunos errores con código HTTP y el detalle en el cuerpo (por ejemplo, "available starting with the Grow plan").
+    const body = twelveDataErrorSchema.safeParse(error.response?.data);
+    if (body.success) {
+      try { this.throwProviderResponse(body.data.code ?? error.response?.status, body.data.message); } catch (translated) { if (translated instanceof MarketDataProviderError) return translated; }
+    }
     if (error.code === 'ECONNABORTED' || error.code === 'ERR_CANCELED') return new MarketDataProviderError('MARKET_DATA_TIMEOUT', 'El proveedor tardó demasiado en responder.', true);
     if (error.response?.status === 429) return new MarketDataProviderError('RATE_LIMIT_EXCEEDED', 'Se alcanzó temporalmente el límite del proveedor.', true);
     if (error.response?.status === 401 || error.response?.status === 403) return new MarketDataProviderError('INVALID_PROVIDER_KEY', 'La configuración del proveedor de precios no es válida.', false);

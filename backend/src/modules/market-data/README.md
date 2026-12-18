@@ -75,3 +75,13 @@ npm test -w backend -- --run
 
 Las pruebas usan mocks; nunca consumen créditos reales de Twelve Data.
 
+
+
+## Cadena de proveedores (SPEC-001)
+
+- **Orden:** `MARKET_DATA_PROVIDERS=twelve-data,finnhub,alpha-vantage`. Un proveedor sin key se omite. Registro: `providers/provider-registry.ts`, con un límite de créditos compartido por todo el backend.
+- **Resolución validada:** `services/asset-price-resolver.service.ts`. Un mapeo se guarda solo si el proveedor **cotiza** el activo. Se ejecuta al registrar operaciones, de forma perezosa al pedir precio, y con `npm run market-data:revalidate -w backend`.
+- **Cotización con respaldo:** `market-data.service.ts`. Orden: caché, luego los mapeos (`MANUAL` primero) y por último `STALE`. Cada cotización devuelve `priceStatus` (`PRICED`, `STALE`, `UNSUPPORTED` o `PENDING`).
+- **Corrección manual:** `GET|PUT /api/market-data/assets/:id/mapping` y `GET /api/market-data/assets/:id/candidates?q=`.
+- **Estado y cupo:** `GET /api/market-data/providers`.
+- **Moneda:** las cotizaciones en GBX o GBp se convierten a GBP (`services/quote-normalizer.ts`).

@@ -1,0 +1,37 @@
+<div class="modal-backdrop" (click)="closed.emit(saved())">
+  <section class="modal mapping" role="dialog" aria-modal="true" aria-label="Corregir símbolo" (click)="$event.stopPropagation()">
+    <header>
+      <div><h2>Corregir símbolo · {{ symbol() }}</h2><p>Elige el símbolo correcto en un proveedor. Se valida cotizándolo antes de guardarlo y se aplica a todos los usuarios con este activo.</p></div>
+      <button class="close" type="button" aria-label="Cerrar" (click)="closed.emit(saved())"><i class="bi bi-x-lg"></i></button>
+    </header>
+
+    @if (mapping(); as m) {
+      <div class="current">
+        <span>Estado: <b [class]="'res res-' + m.asset.priceResolution.toLowerCase()">{{ resolutionLabel(m.asset.priceResolution) }}</b> · {{ m.asset.name }} · {{ m.asset.currency }}</span>
+        @for (item of m.mappings; track item.provider) {
+          <span class="chip" [class.off]="!item.active"><b>{{ item.providerName }}</b> {{ item.providerSymbol }} · {{ originLabel(item.origin) }}@if (item.validatedAt) { · validado {{ item.validatedAt | date: 'd MMM' }} }@if (!item.active) { · inactivo }</span>
+        } @empty { <span class="chip off">Sin mapeos en los proveedores configurados</span> }
+        @if (!m.canEdit) { <p class="warn"><i class="bi bi-lock"></i> Solo OWNER, ADMIN o EDITOR de un portafolio con este activo pueden corregirlo.</p> }
+      </div>
+    }
+
+    <form class="search" (submit)="$event.preventDefault(); search()">
+      <input [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Ticker o nombre (por ejemplo, SAP o VWCE)" aria-label="Buscar símbolo" />
+      <button class="button secondary" type="submit" [disabled]="searching()"><i class="bi bi-search"></i> {{ searching() ? 'Buscando…' : 'Buscar' }}</button>
+    </form>
+
+    <div class="list">
+      @for (c of candidates(); track c.provider + c.providerSymbol) {
+        <div class="cand" [class.current]="isCurrent(c)">
+          <span class="prov">{{ c.providerName }}</span>
+          <div><b>{{ c.providerSymbol }}</b> {{ c.name }}<small>{{ c.exchange || '—' }} · {{ c.country || '—' }} · {{ c.currency || '—' }} · {{ c.type }}</small></div>
+          @if (isCurrent(c)) { <span class="tag">Actual</span> }
+          @else { <button class="button primary" type="button" [disabled]="!mapping()?.canEdit || saving() !== null" (click)="use(c)">{{ saving() === c.provider + '|' + c.providerSymbol ? 'Validando…' : 'Usar' }}</button> }
+        </div>
+      } @empty { @if (!searching()) { <p class="empty">Sin resultados. Prueba con otro ticker o con el nombre de la empresa.</p> } }
+    </div>
+    @for (message of searchErrors(); track message) { <p class="warn"><i class="bi bi-exclamation-circle"></i> {{ message }}</p> }
+    @if (error()) { <p class="error-banner">{{ error() }}</p> }
+    @if (saved()) { <p class="ok"><i class="bi bi-check2-circle"></i> Símbolo guardado y validado. El precio se actualiza al cerrar.</p> }
+  </section>
+</div>

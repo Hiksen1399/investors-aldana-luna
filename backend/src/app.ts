@@ -12,6 +12,7 @@ import { transactionRouter } from './modules/transactions/transaction.routes.js'
 import { referenceRouter } from './modules/reference/reference.routes.js';
 import { importRouter, importRowRouter } from './modules/imports/import.routes.js';
 import { livePortfolioRouter, marketDataRouter } from './modules/market-data/market-data.routes.js';
+import { assistantRouter } from './modules/assistant/assistant.routes.js';
 
 const openApiDocument = {
   openapi: '3.0.3',
@@ -41,6 +42,13 @@ const openApiDocument = {
     '/market-data/assets/{assetId}/quote': { get: { summary: 'Última cotización normalizada', security: [{ bearerAuth: [] }], parameters: [{ name: 'assetId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Cotización vigente o último valor conocido' } } } },
     '/market-data/quotes': { get: { summary: 'Cotizaciones de varios activos', security: [{ bearerAuth: [] }], parameters: [{ name: 'assetIds', in: 'query', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Cotizaciones deduplicadas' } } } },
     '/market-data/assets/{assetId}/history': { get: { summary: 'Historial OHLCV', security: [{ bearerAuth: [] }], parameters: [{ name: 'assetId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }, { name: 'interval', in: 'query', schema: { type: 'string', default: '1day' } }, { name: 'from', in: 'query', required: true, schema: { type: 'string', format: 'date' } }, { name: 'to', in: 'query', required: true, schema: { type: 'string', format: 'date' } }], responses: { 200: { description: 'Velas históricas' } } } },
+    '/assistant/status': { get: { summary: 'Estado del asistente de IA (configuración, modelo, límites y uso de hoy)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Estado' } } } },
+    '/assistant/tools': { get: { summary: 'Tools del asistente en formato MCP', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Listado de tools' } } } },
+    '/assistant/chat': { post: { summary: 'Mensaje al asistente con respuesta en streaming (SSE)', security: [{ bearerAuth: [] }], requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { conversationId: { type: 'string', format: 'uuid' }, text: { type: 'string' }, images: { type: 'array', items: { type: 'object', properties: { mimeType: { type: 'string' }, data: { type: 'string', format: 'byte' } } } } } } } } }, responses: { 200: { description: 'text/event-stream con eventos conversation, skill, tool, delta, proposal, error y done' }, 503: { description: 'Asistente no configurado' }, 429: { description: 'Límite diario alcanzado' } } } },
+    '/assistant/conversations': { get: { summary: 'Conversaciones del asistente', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Listado' } } } },
+    '/assistant/proposals/{id}/confirm': { post: { summary: 'Confirmar una propuesta del asistente (única vía de escritura)', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Propuesta ejecutada' } } } },
+    '/assistant/proposals/{id}/discard': { post: { summary: 'Descartar una propuesta del asistente', security: [{ bearerAuth: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Propuesta descartada' } } } },
+    '/assistant/settings': { get: { summary: 'Retención de conversaciones', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Configuración' } } }, put: { summary: 'Cambiar la retención de conversaciones (30, 90, 365 o null)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Actualizada' } } } },
     '/portfolios/{portfolioId}/live-summary': { get: { summary: 'Valoración del portafolio con precios de mercado', security: [{ bearerAuth: [] }], parameters: [{ name: 'portfolioId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Resumen y posiciones en vivo' } } } },
   },
 };
@@ -63,6 +71,7 @@ app.use('/api/imports', importRouter);
 app.use('/api/import-rows', importRowRouter);
 app.use('/api/market-data', marketDataRouter);
 app.use('/api/portfolios', livePortfolioRouter);
+app.use('/api/assistant', assistantRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

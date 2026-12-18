@@ -4,7 +4,7 @@
     <button class="close-menu" (click)="menuOpen.set(false)"><i class="bi bi-x-lg"></i></button>
     <nav>
       @for (item of nav; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" (click)="menuOpen.set(false)"><i [class]="item.icon"></i><span>{{ item.label }}</span></a>
+        <a [routerLink]="item.path" routerLinkActive="active" [attr.title]="item.tooltip ?? null" (click)="menuOpen.set(false)"><i [class]="item.icon"></i><span>{{ item.label }}</span></a>
       }
       <a routerLink="/app/configuracion" routerLinkActive="active" (click)="menuOpen.set(false)"><i class="bi bi-gear"></i><span>Configuración</span></a>
     </nav>

@@ -1,0 +1,132 @@
+<section class="assistant" [class.dragging]="dragging()" (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
+  <!-- Historial de conversaciones (RF-04) -->
+  <aside class="history" [class.open]="listOpen()">
+    <button class="new-chat" type="button" (click)="newConversation()"><i class="bi bi-plus-lg"></i> Nueva conversación</button>
+    <p class="history-title">Conversaciones</p>
+    <nav>
+      @for (item of conversations(); track item.id) {
+        <div class="conv" [class.active]="item.id === activeId()" (click)="open(item.id)" (keydown.enter)="open(item.id)" tabindex="0" role="button" [attr.aria-current]="item.id === activeId() ? 'true' : null">
+          @if (renamingId() === item.id) {
+            <input class="rename" #renameInput [value]="item.title" (click)="$event.stopPropagation()" (keydown.enter)="rename(item, renameInput.value)" (keydown.escape)="renamingId.set(null)" (blur)="rename(item, renameInput.value)" autofocus />
+          } @else {
+            <span class="conv-title">{{ item.title }}</span>
+            <small>{{ item.lastActivityAt | date: 'd MMM, HH:mm' }}</small>
+            <span class="conv-actions">
+              <button type="button" title="Renombrar" aria-label="Renombrar conversación" (click)="startRename(item.id, $event)"><i class="bi bi-pencil"></i></button>
+              <button type="button" title="Eliminar" aria-label="Eliminar conversación" (click)="remove(item, $event)"><i class="bi bi-trash3"></i></button>
+            </span>
+          }
+        </div>
+      } @empty {
+        <p class="history-empty">Aún no tienes conversaciones.</p>
+      }
+    </nav>
+    @if (status(); as s) { <p class="usage" title="Límites diarios del asistente">{{ usageText() }}</p> }
+  </aside>
+  @if (listOpen()) { <button class="history-backdrop" type="button" aria-label="Cerrar historial" (click)="listOpen.set(false)"></button> }
+
+  <div class="chat">
+    <div class="chat-top">
+      <button class="icon-btn list-toggle" type="button" aria-label="Ver conversaciones" (click)="listOpen.set(true)"><i class="bi bi-layout-sidebar"></i></button>
+      <span class="model-pill" [title]="status()?.provider ?? ''"><i class="bi bi-stars"></i> {{ modelLabel() }}</span>
+      @if (messages().length) { <button class="icon-btn" type="button" title="Nueva conversación" aria-label="Nueva conversación" (click)="newConversation()"><i class="bi bi-pencil-square"></i></button> }
+    </div>
+
+    @if (status()?.configured === false) {
+      <div class="notice warn"><i class="bi bi-plug"></i> <span><b>Asistente no configurado.</b> Falta <code>GEMINI_API_KEY</code> en <code>backend/.env</code>. El resto de la aplicación funciona con normalidad.</span></div>
+    }
+
+    @if (!messages().length && !loadingConversation()) {
+      <!-- Estado inicial estilo Claude (RF-02) -->
+      <div class="welcome">
+        <h1><i class="bi bi-stars spark"></i> {{ greeting() }}{{ firstName() ? ', ' + firstName() : '' }}</h1>
+        <p class="lead">Registra tus compras, ventas y dividendos conversando o con una captura de tu broker. También puedes preguntar por tu portafolio.</p>
+        <ng-container *ngTemplateOutlet="composerTpl" />
+        <div class="chips">
+          @for (s of suggestions; track s.label) { <button type="button" (click)="useSuggestion(s.text)"><i [class]="s.icon"></i> {{ s.label }}</button> }
+        </div>
+        <div class="skills-row">
+          @for (entry of [skills.consultas, skills.registro, skills.recomendaciones]; track entry.code) { <span><i [class]="entry.icon"></i> {{ entry.code }} · {{ entry.label }}</span> }
+        </div>
+      </div>
+    } @else {
+      <div class="messages" #scroller aria-live="polite">
+        @if (loadingConversation()) { <div class="loading"><i class="bi bi-arrow-repeat spin"></i> Cargando conversación…</div> }
+        @for (message of messages(); track message.id) {
+          @switch (message.role) {
+            @case ('USER') {
+              <div class="msg user">
+                @if (message.previews?.length) {
+                  <div class="thumbs">@for (src of message.previews; track src) { <img [src]="src" alt="Imagen adjunta" /> }</div>
+                } @else if (message.imageCount) {
+                  <span class="img-note"><i class="bi bi-image"></i> {{ message.imageCount }} imagen(es) analizada(s) · no almacenada(s)</span>
+                }
+                @if (message.content) { <div class="bubble">{{ message.content }}</div> }
+              </div>
+            }
+            @case ('EVENT') {
+              <div class="msg event"><span>{{ message.content }}</span></div>
+            }
+            @default {
+              <div class="msg bot">
+                <span class="avatar"><i class="bi bi-stars"></i></span>
+                <div class="body">
+                  @if (message.skill) {
+                    <span class="skill-chip" [class]="'skill-chip s-' + message.skill"><i [class]="skills[message.skill].icon"></i> {{ skills[message.skill].code }} · {{ message.skillLabel || skills[message.skill].label }}</span>
+                  }
+                  @if (message.tools.length) {
+                    <div class="tools">
+                      @for (tool of message.tools; track $index) {
+                        <span class="tool" [class.running]="tool.running" [class.failed]="!tool.running && !tool.ok">
+                          <i [class]="tool.running ? 'bi bi-arrow-repeat spin' : tool.ok ? 'bi bi-check2' : 'bi bi-exclamation-lg'"></i> {{ tool.label }}
+                        </span>
+                      }
+                    </div>
+                  }
+                  @if (message.content) { <div class="md" [innerHTML]="message.content | markdown"></div> }
+                  @else if (message.streaming && !message.tools.length) { <div class="typing" aria-label="El asistente está escribiendo"><span></span><span></span><span></span></div> }
+                  @for (id of message.proposalIds; track id) {
+                    @if (proposals()[id]; as proposal) { <app-proposal-card [proposal]="proposal" (resolved)="onResolved($event)" /> }
+                  }
+                  @if (message.error) { <p class="msg-error"><i class="bi bi-exclamation-triangle"></i> {{ message.error }}</p> }
+                </div>
+              </div>
+            }
+          }
+        }
+      </div>
+      <div class="dock">
+        <ng-container *ngTemplateOutlet="composerTpl" />
+      </div>
+    }
+    @if (error()) { <div class="toast" role="alert"><i class="bi bi-exclamation-circle"></i> {{ error() }} <button type="button" aria-label="Cerrar" (click)="error.set('')"><i class="bi bi-x"></i></button></div> }
+  </div>
+
+  @if (dragging()) { <div class="drop-overlay"><i class="bi bi-image"></i> Suelta la imagen de tu confirmación aquí</div> }
+</section>
+
+<input #fileInput type="file" accept="image/png,image/jpeg,image/webp" multiple hidden (change)="onFiles($event)" />
+
+<ng-template #composerTpl>
+  <div class="composer" [class.disabled]="status()?.configured === false">
+    @if (images().length) {
+      <div class="attachments">
+        @for (image of images(); track image.previewUrl; let i = $index) {
+          <figure><img [src]="image.previewUrl" [alt]="image.name" /><button type="button" aria-label="Quitar imagen" (click)="removeImage(i)"><i class="bi bi-x"></i></button></figure>
+        }
+      </div>
+    }
+    <textarea #composer rows="1" [value]="draft()" (input)="draft.set($any($event.target).value); autosize($any($event.target))" (keydown)="onKeydown($event)" (paste)="onPaste($event)"
+      [placeholder]="messages().length ? 'Responde o registra otra operación…' : '¿Qué operación quieres registrar hoy?'" aria-label="Mensaje para el asistente" [disabled]="status()?.configured === false"></textarea>
+    <div class="composer-bar">
+      <button class="icon-btn add" type="button" title="Adjuntar imagen (PNG, JPG o WebP, máx. 5 MB)" aria-label="Adjuntar imagen" (click)="pickImages()" [disabled]="streaming()"><i class="bi bi-plus-lg"></i></button>
+      <span class="hint">Enter para enviar · Shift+Enter nueva línea</span>
+      @if (streaming()) {
+        <button class="send stop" type="button" title="Detener" aria-label="Detener la generación" (click)="stop()"><i class="bi bi-stop-fill"></i></button>
+      } @else {
+        <button class="send" type="button" title="Enviar" aria-label="Enviar mensaje" [disabled]="!canSend()" (click)="send()"><i class="bi bi-arrow-up"></i></button>
+      }
+    </div>
+  </div>
+  <p class="privacy"><i class="bi bi-shield-lock"></i> Tus mensajes e imágenes se envían a Google Gemini para generar respuestas; las imágenes no se guardan. Nada se registra sin tu confirmación. <a routerLink="/app/configuracion" [queryParams]="{ seccion: 'asistente' }">Privacidad y retención</a></p>
+</ng-template>

@@ -1,0 +1,86 @@
+<article class="proposal" [class]="'proposal status-' + proposal().status.toLowerCase() + ' kind-' + proposal().kind.toLowerCase()">
+  <header>
+    <span class="kind-icon"><i [class]="icon()"></i></span>
+    <div>
+      <strong>{{ title() }}</strong>
+      <small>{{ statusLabel() }}@if (pending()) { · nada se guarda hasta que pulses Confirmar }</small>
+    </div>
+    <span class="badge">{{ statusLabel() }}</span>
+  </header>
+
+  @if (operations().length && proposal().kind !== 'REPLACE') {
+    <div class="ops">
+      @for (op of operations(); track $index; let i = $index) {
+        <div class="op" [class.excluded]="!state(i).incluir">
+          <div class="op-head">
+            @if (pending()) {
+              <label class="check" [title]="state(i).incluir ? 'Incluida' : 'Excluida'"><input type="checkbox" [checked]="state(i).incluir" (change)="toggle(i, $any($event.target).checked)" /></label>
+            }
+            <span class="tipo" [class]="'tipo t-' + op.tipo.toLowerCase()">{{ kindLabel(op.tipo) }}</span>
+            @if (op.activo) {
+              <span class="asset"><b>{{ op.activo.ticker }}</b> {{ op.activo.nombre }}<em>{{ op.activo.bolsa || 's/b' }} · {{ op.activo.moneda }}</em></span>
+              @if (op.activo.homologado) { <span class="tag ok" title="Activo identificado en Twelve Data ({{ op.activo.simboloProveedor }})"><i class="bi bi-patch-check"></i> Twelve Data</span> }
+              @else { <span class="tag warn"><i class="bi bi-exclamation-triangle"></i> Sin homologar</span> }
+            } @else { <span class="asset">—</span> }
+            <span class="account"><i class="bi bi-wallet2"></i> {{ op.cuenta.nombre }} · {{ op.cuenta.broker }}</span>
+          </div>
+          <div class="fields">
+            <label><span>Fecha</span><input type="date" [disabled]="!pending()" [value]="state(i).values.fecha" (input)="edit(i, 'fecha', $any($event.target).value)" /></label>
+            @if (isTrade(op.tipo)) {
+              <label><span>Cantidad</span><input inputmode="decimal" [disabled]="!pending()" [value]="state(i).values.cantidad" (input)="edit(i, 'cantidad', $any($event.target).value)" /></label>
+              <label><span>Precio ({{ op.moneda }})</span><input inputmode="decimal" [disabled]="!pending()" [value]="state(i).values.precio" (input)="edit(i, 'precio', $any($event.target).value)" /></label>
+            } @else {
+              <label><span>Monto bruto ({{ op.moneda }})</span><input inputmode="decimal" [disabled]="!pending()" [value]="state(i).values.montoBruto" (input)="edit(i, 'montoBruto', $any($event.target).value)" /></label>
+            }
+            <label><span>Comisión</span><input inputmode="decimal" [disabled]="!pending()" [value]="state(i).values.comision" (input)="edit(i, 'comision', $any($event.target).value)" /></label>
+            <label><span>{{ op.tipo === 'DIVIDENDO' ? 'Retención' : 'Impuestos' }}</span><input inputmode="decimal" [disabled]="!pending()" [value]="state(i).values.impuestos" (input)="edit(i, 'impuestos', $any($event.target).value)" /></label>
+            <div class="total"><span>Total</span><strong>{{ total(i) | number: '1.2-2' }} {{ op.moneda }}</strong></div>
+          </div>
+          @for (aviso of op.avisos; track aviso) { <p class="aviso"><i class="bi bi-exclamation-circle"></i> {{ aviso }}</p> }
+          @if (resultFor(i); as r) {
+            <p [class]="r.ok ? 'res ok' : 'res fail'"><i [class]="r.ok ? 'bi bi-check2-circle' : 'bi bi-x-circle'"></i> {{ r.ok ? 'Registrada' : r.error }}</p>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  @if (proposal().kind === 'UPDATE' && before(); as b) {
+    <p class="target">{{ kindLabel(b.tipo) }} de <b>{{ b.ticker || b.tipo }}</b> · {{ b.cuenta }} · {{ b.fecha | date: 'dd/MM/yyyy' }}</p>
+    <table class="diff">
+      <thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
+      <tbody>@for (row of changedFields(); track row.label) { <tr><td>{{ row.label }}</td><td class="old">{{ row.antes }}</td><td class="new">{{ row.despues }}</td></tr> }</tbody>
+    </table>
+  }
+
+  @if ((proposal().kind === 'DELETE' || proposal().kind === 'REPLACE') && before(); as b) {
+    <div class="snapshot remove">
+      <span class="lbl"><i class="bi bi-dash-circle"></i> {{ proposal().kind === 'REPLACE' ? 'Se elimina' : 'Operación a eliminar' }}</span>
+      <p><b>{{ kindLabel(b.tipo) }} · {{ b.ticker || '—' }}</b> {{ b.activo }} · {{ b.cuenta }} ({{ b.broker }}) · {{ b.fecha | date: 'dd/MM/yyyy' }}</p>
+      <p class="nums">@if (b.cantidad) { {{ b.cantidad }} × {{ b.precio }} · } Monto {{ b.montoBruto }} {{ b.moneda }} · Comisión {{ b.comision }}</p>
+    </div>
+  }
+  @if (proposal().kind === 'REPLACE' && operations()[0]; as op) {
+    <div class="snapshot add">
+      <span class="lbl"><i class="bi bi-plus-circle"></i> Se registra en su lugar</span>
+      <p><b>{{ kindLabel(op.tipo) }} · {{ op.activo?.ticker || '—' }}</b> {{ op.activo?.nombre }} · {{ op.cuenta.nombre }} ({{ op.cuenta.broker }}) · {{ op.fecha | date: 'dd/MM/yyyy' }}</p>
+      <p class="nums">@if (op.cantidad) { {{ op.cantidad }} × {{ op.precio }} · } Monto {{ op.montoBruto }} {{ op.moneda }}</p>
+    </div>
+  }
+
+  @for (aviso of avisos(); track aviso) { <p class="aviso"><i class="bi bi-exclamation-circle"></i> {{ aviso }}</p> }
+  @if (proposal().result?.message && proposal().status !== 'PENDING') { <p class="outcome">{{ proposal().result?.message }}</p> }
+  @if (error()) { <p class="res fail"><i class="bi bi-x-circle"></i> {{ error() }}</p> }
+
+  <footer>
+    @if (pending()) {
+      <button class="button secondary" type="button" [disabled]="busy()" (click)="discard()"><i class="bi bi-x-lg"></i> Descartar</button>
+      <button class="button primary" type="button" [disabled]="busy() || (proposal().kind === 'CREATE' && !selectedCount())" (click)="confirm()">
+        @if (busy()) { <i class="bi bi-arrow-repeat spin"></i> Aplicando… } @else { <i class="bi bi-check2"></i> Confirmar }
+      </button>
+    } @else if (proposal().status === 'CONFIRMED') {
+      <a class="button secondary" routerLink="/app/operaciones"><i class="bi bi-arrow-down-up"></i> Ver movimientos</a>
+      <a class="button secondary" routerLink="/app/dashboard"><i class="bi bi-grid-1x2"></i> Ver resumen</a>
+    }
+  </footer>
+</article>

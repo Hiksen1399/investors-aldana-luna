@@ -7,7 +7,9 @@ export type ProviderErrorCode =
   | 'RATE_LIMIT_EXCEEDED'
   | 'MARKET_DATA_TIMEOUT'
   | 'INCOMPLETE_PROVIDER_RESPONSE'
-  | 'PROVIDER_UNAVAILABLE';
+  | 'PROVIDER_UNAVAILABLE'
+  /** SPEC-001: el plan contratado no incluye ese símbolo o mercado (se trata como falta de cobertura). */
+  | 'PLAN_RESTRICTED';
 
 export class MarketDataProviderError extends Error {
   constructor(public readonly code: ProviderErrorCode, message: string, public readonly retryable = false) {

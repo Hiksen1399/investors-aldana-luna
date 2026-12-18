@@ -69,6 +69,7 @@ enum TransactionSource {
   OUTLOOK
   FILE
   API
+  AI_ASSISTANT
 }
 
 enum ImportStatus {
@@ -121,6 +122,9 @@ model User {
   auditLogs           AuditLog[]
   notifications       Notification[]
   attachments         Attachment[]
+  assistantConversations AssistantConversation[]
+  assistantProposals  AssistantProposal[]
+  assistantUsage      AssistantUsage[]
 
   @@map("users")
 }
@@ -131,6 +135,7 @@ model UserProfile {
   timezone         String    @default("America/Bogota") @db.VarChar(80)
   locale           String    @default("es-CO") @db.VarChar(12)
   baseCurrencyCode String    @default("USD") @map("base_currency_code") @db.Char(3)
+  assistantRetentionDays Int? @default(90) @map("assistant_retention_days")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -295,6 +300,8 @@ model Asset {
   sector       String?              @db.VarChar(120)
   isin         String?              @unique @db.VarChar(20)
   isActive     Boolean              @default(true) @map("active")
+  priceResolution PriceResolution   @default(PENDING) @map("price_resolution")
+  priceResolvedAt DateTime?         @map("price_resolved_at") @db.Timestamptz(3)
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   currency     Currency             @relation(fields: [currencyCode], references: [code])
@@ -485,6 +492,9 @@ model AssetProviderSymbol {
   providerSymbol String   @map("provider_symbol") @db.VarChar(100)
   exchangeCode   String?  @map("exchange_code") @db.VarChar(80)
   active         Boolean  @default(true)
+  origin         MappingOrigin @default(AUTO)
+  validatedAt    DateTime? @map("validated_at") @db.Timestamptz(3)
+  quoteCurrency  String?  @map("quote_currency") @db.VarChar(8)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   asset          Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
@@ -642,4 +652,99 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+enum AssistantMessageRole {
+  USER
+  ASSISTANT
+  EVENT
+}
+
+enum AssistantProposalKind {
+  CREATE
+  UPDATE
+  DELETE
+  REPLACE
+}
+
+enum AssistantProposalStatus {
+  PENDING
+  CONFIRMED
+  DISCARDED
+  FAILED
+}
+
+model AssistantConversation {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  title          String              @db.VarChar(120)
+  lastActivityAt DateTime            @default(now()) @map("last_activity_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages       AssistantMessage[]
+  proposals      AssistantProposal[]
+
+  @@index([userId, lastActivityAt])
+  @@map("assistant_conversations")
+}
+
+model AssistantMessage {
+  id             String                @id @default(uuid()) @db.Uuid
+  conversationId String                @map("conversation_id") @db.Uuid
+  role           AssistantMessageRole
+  content        String                @db.Text
+  skill          String?               @db.VarChar(40)
+  toolEvents     Json?                 @map("tool_events")
+  llmContents    Json?                 @map("llm_contents")
+  imageCount     Int                   @default(0) @map("image_count")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("assistant_messages")
+}
+
+model AssistantProposal {
+  id             String                  @id @default(uuid()) @db.Uuid
+  conversationId String                  @map("conversation_id") @db.Uuid
+  userId         String                  @map("user_id") @db.Uuid
+  kind           AssistantProposalKind
+  status         AssistantProposalStatus @default(PENDING)
+  payload        Json
+  result         Json?
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt     DateTime?               @map("resolved_at") @db.Timestamptz(3)
+  conversation   AssistantConversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([userId, status])
+  @@map("assistant_proposals")
+}
+
+model AssistantUsage {
+  userId   String   @map("user_id") @db.Uuid
+  day      DateTime @db.Date
+  messages Int      @default(0)
+  images   Int      @default(0)
+  tokens   Int      @default(0)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("assistant_usage")
+}
+
+/// SPEC-001: estado de la resolución del activo en los proveedores de precios.
+enum PriceResolution {
+  PENDING
+  RESOLVED
+  UNSUPPORTED
+}
+
+/// SPEC-001: origen del mapeo de símbolo (RF-09: MANUAL tiene prioridad y no se sobrescribe).
+enum MappingOrigin {
+  AUTO
+  MANUAL
+  LEGACY
 }

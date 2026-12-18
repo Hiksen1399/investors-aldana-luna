@@ -2,7 +2,7 @@ import { Decimal } from 'decimal.js';
 import { MarketDataError } from '../market-data.errors.js';
 import { marketDataRepository, type MarketDataRepository } from '../market-data.repository.js';
 import { marketDataService, type MarketDataService } from '../market-data.service.js';
-import type { LivePortfolioSummary, LivePosition, NormalizedMarketQuote } from '../market-data.types.js';
+import type { LivePortfolioSummary, LivePosition, NormalizedMarketQuote, PriceStatus } from '../market-data.types.js';
 
 type LotRow = Awaited<ReturnType<MarketDataRepository['getPortfolioLots']>>[number];
 type AllocationRow = Awaited<ReturnType<MarketDataRepository['getPortfolioAllocations']>>[number];
@@ -18,6 +18,8 @@ export async function calculateLivePositions(input: {
   transactions: TransactionRow[];
   quotes: NormalizedMarketQuote[];
   exchangeRate: (from: string, to: string) => Promise<{ rate: number; stale: boolean }>;
+  /** Activos sin precio (SPEC-001 CA-04): se valoran al costo como referencia en lugar de desaparecer del resumen. */
+  unpriced?: Map<string, PriceStatus>;
 }): Promise<LivePosition[]> {
   const quotes = new Map(input.quotes.map((quote) => [quote.assetId, quote]));
   const grouped = new Map<string, LotRow[]>();
@@ -25,8 +27,19 @@ export async function calculateLivePositions(input: {
   const positions: LivePosition[] = [];
 
   for (const [assetId, lots] of grouped) {
-    const quote = quotes.get(assetId);
-    if (!quote) continue;
+    let quote = quotes.get(assetId);
+    let missingStatus = input.unpriced?.get(assetId);
+    let fx: { rate: number; stale: boolean } | null = null;
+    if (quote) {
+      try {
+        fx = await input.exchangeRate(quote.currency, input.baseCurrency);
+      } catch {
+        // Sin tipo de cambio no se puede valorar a mercado: se usa el costo como referencia.
+        quote = undefined;
+        missingStatus = 'PENDING';
+      }
+    }
+    if (!quote && !missingStatus) continue;
     const asset = lots[0]!.asset;
     const quantity = lots.reduce((sum, lot) => sum.plus(lot.remainingQuantity.toString()), new Decimal(0));
     if (quantity.lte(0)) continue;
@@ -34,13 +47,27 @@ export async function calculateLivePositions(input: {
       const executionRate = d(lot.purchaseTransaction.exchangeRate || 1);
       return sum.plus(d(lot.remainingQuantity).mul(lot.unitCost.toString()).mul(executionRate));
     }, new Decimal(0));
-    const fx = await input.exchangeRate(quote.currency, input.baseCurrency);
-    const currentPrice = d(quote.price).mul(fx.rate);
+    const realizedGain = input.allocations.filter((allocation) => allocation.lot.assetId === assetId).reduce((sum, allocation) => sum.plus(d(allocation.realizedGain).mul(allocation.saleTransaction.exchangeRate.toString())), new Decimal(0));
+    const dividends = input.transactions.filter((transaction) => transaction.assetId === assetId && transaction.type === 'DIVIDEND').reduce((sum, transaction) => sum.plus(d(transaction.grossAmount).minus(transaction.fees).minus(transaction.taxes).mul(transaction.exchangeRate.toString())), new Decimal(0));
+
+    if (!quote) {
+      // Sin precio de mercado: costo como valor de referencia y sin ganancia no realizada.
+      const averageCost = remainingCostBasis.div(quantity);
+      positions.push({
+        assetId, symbol: asset.ticker, name: asset.name, quantity: n(quantity), averageCost: n(averageCost), currentPrice: n(averageCost),
+        marketValue: n(remainingCostBasis), originalMarketValue: n(remainingCostBasis), remainingCostBasis: n(remainingCostBasis),
+        unrealizedGain: 0, unrealizedReturnPercentage: 0, realizedGain: n(realizedGain), dividends: n(dividends),
+        currency: input.baseCurrency, originalCurrency: asset.currencyCode, exchangeRateToBase: 1, providerTimestamp: null, fetchedAt: new Date().toISOString(),
+        stale: false, priceStatus: missingStatus!, provider: null, isDelayed: false, delayMinutes: null, percentChange: null,
+      });
+      continue;
+    }
+
+    const rate = fx!;
+    const currentPrice = d(quote.price).mul(rate.rate);
     const originalMarketValue = d(quote.price).mul(quantity);
     const marketValue = currentPrice.mul(quantity);
     const unrealizedGain = marketValue.minus(remainingCostBasis);
-    const realizedGain = input.allocations.filter((allocation) => allocation.lot.assetId === assetId).reduce((sum, allocation) => sum.plus(d(allocation.realizedGain).mul(allocation.saleTransaction.exchangeRate.toString())), new Decimal(0));
-    const dividends = input.transactions.filter((transaction) => transaction.assetId === assetId && transaction.type === 'DIVIDEND').reduce((sum, transaction) => sum.plus(d(transaction.grossAmount).minus(transaction.fees).minus(transaction.taxes).mul(transaction.exchangeRate.toString())), new Decimal(0));
 
     positions.push({
       assetId,
@@ -58,10 +85,15 @@ export async function calculateLivePositions(input: {
       dividends: n(dividends),
       currency: input.baseCurrency,
       originalCurrency: quote.currency,
-      exchangeRateToBase: fx.rate,
+      exchangeRateToBase: rate.rate,
       providerTimestamp: quote.providerTimestamp,
       fetchedAt: quote.fetchedAt,
-      stale: quote.stale || fx.stale,
+      stale: quote.stale || rate.stale,
+      priceStatus: quote.stale || rate.stale ? 'STALE' : 'PRICED',
+      provider: quote.provider,
+      isDelayed: quote.isDelayed,
+      delayMinutes: quote.delayMinutes,
+      percentChange: quote.percentChange,
     });
   }
   return positions.sort((a, b) => b.marketValue - a.marketValue);
@@ -82,7 +114,9 @@ export class PortfolioValuationService {
       this.repository.getPortfolioAllocations(portfolioId),
     ]);
     const assetIds = [...new Set(lots.map((lot) => lot.assetId))];
-    const quotes = assetIds.length ? await this.prices.getQuotes(userId, assetIds) : [];
+    const attempts = assetIds.length ? await Promise.all(assetIds.map((assetId) => this.prices.tryGetQuote(userId, assetId))) : [];
+    const quotes = attempts.flatMap((attempt) => attempt.quote ? [attempt.quote] : []);
+    const unpriced = new Map(attempts.filter((attempt) => !attempt.quote).map((attempt) => [attempt.assetId, attempt.priceStatus]));
     const exchangeCache = new Map<string, { rate: number; stale: boolean }>();
     const exchangeRate = async (from: string, to: string) => {
       const key = `${from}/${to}`;
@@ -93,7 +127,7 @@ export class PortfolioValuationService {
       exchangeCache.set(key, normalized);
       return normalized;
     };
-    const positions = await calculateLivePositions({ baseCurrency: portfolio.baseCurrencyCode, lots, allocations, transactions, quotes, exchangeRate });
+    const positions = await calculateLivePositions({ baseCurrency: portfolio.baseCurrencyCode, lots, allocations, transactions, quotes, exchangeRate, unpriced });
 
     let deposits = new Decimal(0);
     let withdrawals = new Decimal(0);
@@ -132,6 +166,7 @@ export class PortfolioValuationService {
       totalReturnPercentage: investedCapital.eq(0) ? 0 : n(totalReturn.div(investedCapital).mul(100)),
       updatedAt: updatedAt === new Date(0).toISOString() ? new Date().toISOString() : updatedAt,
       stale: positions.some((position) => position.stale),
+      unpricedPositions: positions.filter((position) => position.priceStatus === 'UNSUPPORTED' || position.priceStatus === 'PENDING').length,
       positions,
     };
   }

@@ -6,3 +6,7 @@ dist/
 coverage/
 backend/uploads/
 
+
+# Credenciales de prueba locales (usuarios ficticios de QA)
+*.local.json
+qa/*.resultado.json

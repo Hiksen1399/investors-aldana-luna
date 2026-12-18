@@ -8,8 +8,9 @@ export class QuoteCacheService {
     private readonly closedTtlSeconds = env.MARKET_CLOSED_CACHE_SECONDS,
   ) {}
 
-  isFresh(quote: CachedQuote, now = new Date()): boolean {
-    const ttl = quote.marketStatus === 'CLOSED' ? this.closedTtlSeconds : this.openTtlSeconds;
+  /** `minTtlSeconds`: vida mínima propia del proveedor (por ejemplo, Alpha Vantage, por su cupo diario). */
+  isFresh(quote: CachedQuote, now = new Date(), minTtlSeconds: number | null = null): boolean {
+    const ttl = Math.max(quote.marketStatus === 'CLOSED' ? this.closedTtlSeconds : this.openTtlSeconds, minTtlSeconds ?? 0);
     return now.getTime() - quote.fetchedAt.getTime() < ttl * 1_000;
   }
 }

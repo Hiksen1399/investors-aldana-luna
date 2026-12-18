@@ -1,5 +1,8 @@
 export type MarketStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN';
 
+/** SPEC-001 RF-07: PRICED (vigente), STALE (último conocido), UNSUPPORTED (ningún proveedor lo cubre), PENDING (resolución en curso). */
+export type PriceStatus = 'PRICED' | 'STALE' | 'UNSUPPORTED' | 'PENDING';
+
 export interface MarketQuote {
   symbol: string;
   name: string;
@@ -63,6 +66,7 @@ export interface NormalizedMarketQuote {
   isDelayed: boolean;
   delayMinutes: number | null;
   stale: boolean;
+  priceStatus: PriceStatus;
 }
 
 export interface LivePosition {
@@ -85,6 +89,12 @@ export interface LivePosition {
   providerTimestamp: string | null;
   fetchedAt: string;
   stale: boolean;
+  /** SPEC-001 RF-07/RF-08. Sin precio (UNSUPPORTED/PENDING) la posición usa el costo como valor de referencia. */
+  priceStatus: PriceStatus;
+  provider: string | null;
+  isDelayed: boolean;
+  delayMinutes: number | null;
+  percentChange: number | null;
 }
 
 export interface LivePortfolioSummary {
@@ -100,5 +110,7 @@ export interface LivePortfolioSummary {
   totalReturnPercentage: number;
   updatedAt: string;
   stale: boolean;
+  /** Posiciones valoradas al costo porque no tienen precio de mercado (SPEC-001 CA-04). */
+  unpricedPositions: number;
   positions: LivePosition[];
 }

@@ -12,6 +12,7 @@ export const routes: Routes = [
       { path: 'cuentas', loadComponent: () => import('./features/accounts/accounts-page').then((m) => m.AccountsPage) },
       { path: 'operaciones', loadComponent: () => import('./features/transactions/transactions-page').then((m) => m.TransactionsPage) },
       { path: 'importaciones', loadComponent: () => import('./features/imports/imports-page').then((m) => m.ImportsPage) },
+      { path: 'asistente', loadComponent: () => import('./features/assistant/assistant-page').then((m) => m.AssistantPage) },
       { path: 'bitacora', loadComponent: () => import('./features/journal/journal-page').then((m) => m.JournalPage) },
       { path: 'configuracion', loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage) },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

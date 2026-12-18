@@ -1,10 +1,12 @@
 import { Decimal } from '@prisma/client/runtime/library';
 import { describe, expect, it, vi } from 'vitest';
 import { MarketDataService } from '../market-data.service.js';
+import { createProviderChain } from '../providers/provider-registry.js';
+import { CreditLimiter } from '../providers/rate-limited.provider.js';
 import { QuoteCacheService } from '../services/quote-cache.service.js';
 import { SymbolMapperService } from '../services/symbol-mapper.service.js';
 
-const asset = { id: 'asset-1', ticker: 'NVDA', name: 'NVIDIA', exchange: 'NASDAQ', currencyCode: 'USD', providerSymbols: [{ providerSymbol: 'NVDA' }] };
+const asset = { id: 'asset-1', ticker: 'NVDA', name: 'NVIDIA', exchange: 'NASDAQ', currencyCode: 'USD', priceResolution: 'RESOLVED', priceResolvedAt: new Date(), providerSymbols: [{ id: 'map-1', provider: 'twelve-data', providerSymbol: 'NVDA', origin: 'AUTO', active: true, quoteCurrency: null, validatedAt: new Date() }] };
 const cached = { assetId: 'asset-1', price: new Decimal(195), currencyCode: 'USD', openPrice: null, highPrice: null, lowPrice: null, previousClose: new Decimal(192.5), change: new Decimal(2.5), percentChange: new Decimal(1.3), marketStatus: 'OPEN', provider: 'TWELVE_DATA', providerTimestamp: new Date('2026-07-12T15:30:00Z'), fetchedAt: new Date(), isDelayed: false, delayMinutes: 0, rawResponse: null };
 
 function setup(options: { fresh: boolean; providerFails?: boolean }) {
@@ -12,15 +14,17 @@ function setup(options: { fresh: boolean; providerFails?: boolean }) {
     findAccessibleAsset: vi.fn().mockResolvedValue(asset),
     getLatestQuote: vi.fn().mockResolvedValue(cached),
     upsertLatestQuote: vi.fn(),
+    deactivateMapping: vi.fn(),
+    setResolution: vi.fn(),
   };
   const provider = {
     name: 'TWELVE_DATA',
     getQuote: options.providerFails ? vi.fn().mockRejectedValue(new Error('offline')) : vi.fn(),
-    getQuotes: vi.fn(), getHistoricalPrices: vi.fn(),
+    getQuotes: vi.fn(), getHistoricalPrices: vi.fn(), searchSymbols: vi.fn(),
   };
   const cache = { isFresh: vi.fn().mockReturnValue(options.fresh) };
-  const mapper = { resolveAccessibleAsset: vi.fn().mockResolvedValue({ asset, mapping: { providerSymbol: 'NVDA' } }) };
-  const service = new MarketDataService(repository as never, provider, cache as never, mapper as never);
+  const chain = createProviderChain({ 'twelve-data': { key: 'twelve-data', name: 'TWELVE_DATA', provider, limiter: new CreditLimiter(0, 0), configured: true, redundant: false, minQuoteTtlSeconds: null } }, ['twelve-data']);
+  const service = new MarketDataService(repository as never, chain, cache as never, { resolve: vi.fn() });
   return { service, provider, repository };
 }
 
@@ -38,6 +42,7 @@ describe('MarketDataService cache', () => {
     const quote = await service.getQuote('user-1', 'asset-1');
     expect(quote.price).toBe(195);
     expect(quote.stale).toBe(true);
+    expect(quote.priceStatus).toBe('STALE');
   });
 
   it('distingue caché abierto, cerrado y vencido', () => {

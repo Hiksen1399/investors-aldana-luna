@@ -1,6 +1,6 @@
 import type { MarketSymbolSearchResult } from '../market-data/market-data.types.js';
 import type { MarketDataProvider } from '../market-data/providers/market-data-provider.interface.js';
-import { TwelveDataProvider } from '../market-data/providers/twelve-data.provider.js';
+import { sharedTwelveData } from '../market-data/providers/provider-registry.js';
 import type { NormalizedImportOperation } from './import.types.js';
 
 export interface ResolvedImportAsset {
@@ -61,7 +61,7 @@ function inferredCountry(sourceSymbol: string) {
 export class ImportAssetResolverService {
   private readonly searchCache = new Map<string, { expiresAt: number; values: MarketSymbolSearchResult[] }>();
 
-  constructor(private readonly provider: MarketDataProvider = new TwelveDataProvider()) {}
+  constructor(private readonly provider: MarketDataProvider = sharedTwelveData) {}
 
   async resolve(operation: NormalizedImportOperation): Promise<ResolvedImportAsset | null> {
     const querySymbol = canonicalSymbol(operation.sourceSymbol || operation.symbol || operation.providerSymbol);

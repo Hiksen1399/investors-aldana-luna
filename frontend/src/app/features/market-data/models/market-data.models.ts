@@ -1,3 +1,6 @@
+/** SPEC-001 RF-07: PRICED (vigente), STALE (último conocido), UNSUPPORTED (sin proveedor), PENDING (resolución en curso). */
+export type PriceStatus = 'PRICED' | 'STALE' | 'UNSUPPORTED' | 'PENDING';
+
 export interface MarketQuote {
   assetId: string;
   symbol: string;
@@ -16,6 +19,7 @@ export interface MarketQuote {
   isDelayed: boolean;
   delayMinutes: number | null;
   stale: boolean;
+  priceStatus: PriceStatus;
 }
 
 export interface HistoricalMarketPrice {
@@ -53,6 +57,11 @@ export interface LivePosition {
   providerTimestamp: string | null;
   fetchedAt: string;
   stale: boolean;
+  priceStatus: PriceStatus;
+  provider: string | null;
+  isDelayed: boolean;
+  delayMinutes: number | null;
+  percentChange: number | null;
 }
 
 export interface LivePortfolioSummary {
@@ -68,6 +77,20 @@ export interface LivePortfolioSummary {
   totalReturnPercentage: number;
   updatedAt: string;
   stale: boolean;
+  unpricedPositions: number;
   positions: LivePosition[];
+}
+
+/** SPEC-001 RF-09: mapeo de símbolos por proveedor. */
+export interface AssetMapping {
+  asset: { id: string; ticker: string; name: string; exchange: string | null; currency: string; priceResolution: 'PENDING' | 'RESOLVED' | 'UNSUPPORTED' };
+  canEdit: boolean;
+  providers: Array<{ key: string; name: string }>;
+  mappings: Array<{ provider: string; providerName: string; providerSymbol: string; exchange: string | null; origin: 'AUTO' | 'MANUAL' | 'LEGACY'; validatedAt: string | null; active: boolean; quoteCurrency: string | null }>;
+}
+
+export interface MappingCandidate {
+  provider: string; providerName: string; providerSymbol: string; symbol: string; name: string;
+  exchange: string | null; country: string | null; currency: string; type: string; score: number;
 }
 

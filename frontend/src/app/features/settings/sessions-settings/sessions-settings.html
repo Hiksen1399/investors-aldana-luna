@@ -1,0 +1,27 @@
+<article class="card section">
+  <span class="eyebrow">SESIONES ACTIVAS</span>
+  <h2>Dónde está abierta tu cuenta</h2>
+  <p class="intro">Cada inicio de sesión dura hasta 30 días si se sigue usando. Cierra las que no reconozcas.</p>
+
+  @if (loading()) { <p class="empty"><i class="bi bi-arrow-repeat spin"></i> Cargando…</p> }
+  <div class="list">
+    @for (session of sessions(); track session.id) {
+      <div class="item" [class.current]="session.current">
+        <span class="icon"><i [class]="icon(session)"></i></span>
+        <div class="info">
+          <strong>{{ session.browser }} · {{ session.device }} @if (session.current) { <span class="pill ok">Este dispositivo</span> }</strong>
+          <small>IP {{ session.ipAddress || 'desconocida' }} · último uso {{ session.lastUsedAt | date: 'd MMM y, HH:mm' }} · inicio {{ session.createdAt | date: 'd MMM y' }} · vence {{ session.expiresAt | date: 'd MMM y' }}</small>
+        </div>
+        @if (!session.current) {
+          <button class="button secondary" type="button" [disabled]="busy() !== null" (click)="revoke(session)">{{ busy() === session.id ? 'Cerrando…' : 'Cerrar' }}</button>
+        }
+      </div>
+    } @empty { @if (!loading()) { <p class="empty">No hay sesiones activas.</p> } }
+  </div>
+
+  @if (others()) {
+    <div class="row-actions"><button class="button secondary" type="button" [disabled]="busy() !== null" (click)="revokeOthers()"><i class="bi bi-box-arrow-right"></i> Cerrar las {{ others() }} sesión(es) de otros dispositivos</button></div>
+  }
+  @if (message()) { <p class="ok-msg"><i class="bi bi-check2-circle"></i> {{ message() }}</p> }
+  @if (error()) { <p class="error-banner">{{ error() }}</p> }
+</article>

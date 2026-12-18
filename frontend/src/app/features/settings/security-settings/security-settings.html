@@ -1,0 +1,37 @@
+<article class="card section">
+  <span class="eyebrow">SEGURIDAD</span>
+  <h2>Contraseña y acceso</h2>
+  <p class="intro">Cuenta: <b>{{ auth.user()?.email }}</b>. Al cambiar la contraseña cerramos tus sesiones en otros dispositivos; esta sigue abierta.</p>
+
+  <h3>Cambiar contraseña</h3>
+  <form class="form" (submit)="$event.preventDefault(); save()" autocomplete="on">
+    <input type="text" name="username" autocomplete="username" [value]="auth.user()?.email ?? ''" hidden />
+    <label class="field">Contraseña actual
+      <input [type]="show() ? 'text' : 'password'" name="current" autocomplete="current-password" [value]="current()" (input)="current.set($any($event.target).value)" />
+    </label>
+    <label class="field">Nueva contraseña
+      <input [type]="show() ? 'text' : 'password'" name="new" autocomplete="new-password" [value]="next()" (input)="next.set($any($event.target).value)" />
+    </label>
+    @if (next()) {
+      <div class="meter" [attr.data-score]="strength().score"><span [style.width.%]="(strength().score / 5) * 100"></span></div>
+      <small class="meter-label">Seguridad: {{ strength().label }}</small>
+    }
+    <label class="field">Confirmar nueva contraseña
+      <input [type]="show() ? 'text' : 'password'" name="confirm" autocomplete="new-password" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+    </label>
+    <label class="toggle"><input type="checkbox" [checked]="show()" (change)="show.set($any($event.target).checked)" /> Mostrar contraseñas</label>
+    @if (problem()) { <p class="hint-error"><i class="bi bi-exclamation-circle"></i> {{ problem() }}</p> }
+    <div class="row-actions">
+      <button class="button primary" type="submit" [disabled]="!canSave()">{{ saving() ? 'Guardando…' : 'Cambiar contraseña' }}</button>
+    </div>
+  </form>
+
+  <h3>Otros dispositivos</h3>
+  <p class="intro">Si usaste tu cuenta en un equipo que no es tuyo o perdiste un dispositivo, cierra esas sesiones.</p>
+  <div class="row-actions">
+    <button class="button secondary" type="button" [disabled]="revoking()" (click)="revokeOthers()"><i class="bi bi-box-arrow-right"></i> Cerrar sesión en los demás dispositivos</button>
+  </div>
+
+  @if (message()) { <p class="ok-msg"><i class="bi bi-check2-circle"></i> {{ message() }}</p> }
+  @if (error()) { <p class="error-banner">{{ error() }}</p> }
+</article>

@@ -33,3 +33,7 @@ nav a.active i { color: var(--purple-light); filter: drop-shadow(0 0 6px rgba(13
   .mobile-header { height: 58px; display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; padding: 0 15px; background: rgba(5, 13, 21, .96); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 12; }
   .mobile-header button { border: 0; background: none; font-size: 18px; color: #c6cfda; }.mobile-header strong { font-size: 13px; }.mobile-header span { color: var(--purple-light); font-size: 9px; }
 }
+
+.bell { position: relative; display: grid; place-items: center; margin-left: 8px; color: #bdc7d2; font-size: 17px; text-decoration: none; }
+.bell:hover { color: #fff; }
+.bell .badge { position: absolute; top: -6px; right: -8px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 99px; background: var(--purple); color: #fff; font-size: 8px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px #050c13; }

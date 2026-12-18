@@ -14,6 +14,7 @@ import { duplicateKey } from './parsers/parser.utils.js';
 import { extractPdfText } from './parsers/pdf-text.extractor.js';
 import { parseXtbDocument } from './parsers/xtb-document.parser.js';
 import { importAssetResolverService, type ImportAssetResolverService, type ResolvedImportAsset } from './import-asset-resolver.service.js';
+import { notificationService, notifySafely } from '../notifications/notification.service.js';
 import { xtbPdfCredentialService, type XtbPdfCredentialService, type XtbPdfPasswordCandidate } from './xtb-pdf-credential.service.js';
 import { isXtbDailyStatement, isXtbExecutionEmail, xtbExecutionAccountNumber, xtbStatementAccountNumber } from './xtb-email.policy.js';
 
@@ -371,6 +372,11 @@ export class ImportService {
     const duplicateRows = rows.filter((row) => row.status === 'DUPLICATE').length;
     const commonAccount = rows.map((_, index) => operations[index]!.normalized.accountId).find(Boolean);
     await this.repository.updateBatch(batch.id, { accountId: commonAccount, status: 'NEEDS_REVIEW', totalRows: rows.length, duplicateRows, reviewRows });
+    // SPEC-003 RF-07 (b): las importaciones automáticas desde Outlook esperan la revisión del usuario.
+    if (meta.source === 'OUTLOOK') {
+      const pending = rows.length - duplicateRows;
+      notifySafely(() => notificationService.notify(userId, { type: reviewRows ? 'WARNING' : 'INFO', title: 'Nueva importación desde Outlook', message: `${meta.fileName ?? 'Correo'}: ${pending} operación(es) por revisar y confirmar${duplicateRows ? ` (${duplicateRows} duplicada(s))` : ''}.`, link: '/app/importaciones' }));
+    }
     return this.get(userId, batch.id);
   }
 

@@ -3,6 +3,7 @@ import { marketDataRepository, type MarketDataRepository } from '../market-data.
 import type { MarketSymbolSearchResult } from '../market-data.types.js';
 import { providerChain, type ProviderChain, type ProviderEntry } from '../providers/provider-registry.js';
 import { normalizeProviderQuote, subunitOf } from './quote-normalizer.js';
+import { notificationService, notifySafely } from '../../notifications/notification.service.js';
 
 /**
  * Resolución validada de activos en la cadena de proveedores (SPEC-001 RF-03, RF-06).
@@ -64,7 +65,11 @@ export function hintsFor(asset: { ticker: string; name: string; currencyCode: st
 }
 
 export class AssetPriceResolver {
-  constructor(private readonly repository: MarketDataRepository = marketDataRepository, private readonly chain: ProviderChain = providerChain) {}
+  constructor(
+    private readonly repository: MarketDataRepository = marketDataRepository,
+    private readonly chain: ProviderChain = providerChain,
+    private readonly notifier: Pick<typeof notificationService, 'notifyAssetHolders'> = notificationService,
+  ) {}
 
   async resolve(assetId: string): Promise<ResolutionOutcome> {
     const asset = await this.repository.findAssetForResolution(assetId);
@@ -102,6 +107,10 @@ export class AssetPriceResolver {
 
     const outcome: ResolutionOutcome = covered ? 'RESOLVED' : blocked ? 'PENDING' : 'UNSUPPORTED';
     await this.repository.setResolution(asset.id, outcome);
+    // SPEC-003 RF-07 (a): avisa a quienes tienen el activo cuando pasa a no tener precio.
+    if (outcome === 'UNSUPPORTED' && asset.priceResolution !== 'UNSUPPORTED') {
+      notifySafely(() => this.notifier.notifyAssetHolders(asset.id, { type: 'WARNING', title: `${asset.ticker} no tiene precio de mercado`, message: `Ningún proveedor configurado cotiza ${asset.name} (${asset.ticker}). Se valora al costo. Puedes corregir su símbolo en la tabla de posiciones.`, link: '/app/dashboard' }));
+    }
     console.info(`[market-data] Resolución de ${asset.ticker}: ${outcome}${tried.length ? ` (${tried.join(', ')})` : ''}`);
     return outcome;
   }

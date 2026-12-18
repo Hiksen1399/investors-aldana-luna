@@ -1,0 +1,76 @@
+<article class="card section">
+  <span class="eyebrow">INTEGRACIONES</span>
+  <h2>Servicios conectados</h2>
+  <p class="intro">Estado de las conexiones externas. Las claves viven solo en el servidor y nunca se muestran aquí.</p>
+
+  <!-- Outlook -->
+  <div class="tile">
+    <span class="logo outlook"><i class="bi bi-envelope-paper"></i></span>
+    <div class="body">
+      <strong>Outlook (Microsoft)</strong>
+      <small>Lee las confirmaciones de Hapi y XTB de tu correo y las prepara en Importaciones.</small>
+      @if (outlook(); as o) {
+        @if (!o.configured) { <span class="pill off">No configurado en el servidor</span> }
+        @else if (o.connected) { <span class="pill ok">Conectado · {{ o.email }}</span> @if (o.lastSyncedAt) { <small>Última sincronización: {{ o.lastSyncedAt | date: 'd MMM y, HH:mm' }}</small> } }
+        @else { <span class="pill warn">Sin conectar</span> }
+      }
+    </div>
+    <div class="actions">
+      @if (outlook()?.configured && !outlook()?.connected) { <button class="button primary" type="button" [disabled]="busy() !== null" (click)="connectOutlook()">Conectar</button> }
+      @if (outlook()?.connected) {
+        <button class="button secondary" type="button" [disabled]="busy() !== null" (click)="syncOutlook()">{{ busy() === 'sync' ? 'Sincronizando…' : 'Sincronizar ahora' }}</button>
+        <button class="button danger" type="button" [disabled]="busy() !== null" (click)="disconnectOutlook()">Desconectar</button>
+      }
+    </div>
+  </div>
+
+  <!-- Asistente IA -->
+  <div class="tile">
+    <span class="logo ai"><i class="bi bi-stars"></i></span>
+    <div class="body">
+      <strong>Asistente de IA · Google Gemini</strong>
+      <small>Registro de inversiones por chat e imagen.</small>
+      @if (assistant(); as a) {
+        @if (a.configured) {
+          <span class="pill ok">Configurado · {{ a.model }}</span>
+          <small>Uso de hoy: {{ a.usage.messages }}/{{ a.limits.messages }} mensajes · {{ a.usage.images }}/{{ a.limits.images }} imágenes</small>
+        } @else { <span class="pill off">Sin GEMINI_API_KEY en el servidor</span> }
+      }
+    </div>
+    <div class="actions"><a class="button secondary" routerLink="/app/configuracion" [queryParams]="{ seccion: 'asistente' }">Privacidad y retención</a></div>
+  </div>
+
+  <!-- Proveedores de precios -->
+  <h3>Proveedores de precios</h3>
+  <div class="providers">
+    @for (p of providers(); track p.key; let i = $index) {
+      <div class="provider">
+        <span class="order">{{ i + 1 }}</span>
+        <div>
+          <strong>{{ info(p.key).label }}</strong>
+          <small>{{ info(p.key).role }}</small>
+        </div>
+        @if (p.configured) {
+          <div class="usage">
+            <span class="pill ok">Activo</span>
+            <small>Hoy: {{ p.usedToday }}@if (p.perDay) {/{{ p.perDay }}} llamadas@if (p.perMinute) { · máx. {{ p.perMinute }}/min }</small>
+          </div>
+        } @else { <span class="pill off">Sin key</span> }
+      </div>
+    }
+  </div>
+
+  <!-- XTB -->
+  <div class="tile">
+    <span class="logo xtb"><i class="bi bi-file-earmark-lock"></i></span>
+    <div class="body">
+      <strong>Contraseñas de PDF de XTB</strong>
+      <small>Permiten abrir los extractos protegidos de XTB al importar.</small>
+      <span class="pill" [class.ok]="xtbConfigured() > 0">{{ xtbConfigured() }} de {{ xtb().length }} cuenta(s) XTB configurada(s)</span>
+    </div>
+    <div class="actions"><a class="button secondary" routerLink="/app/importaciones">Gestionar</a></div>
+  </div>
+
+  @if (message()) { <p class="ok-msg"><i class="bi bi-check2-circle"></i> {{ message() }}</p> }
+  @if (error()) { <p class="error-banner">{{ error() }}</p> }
+</article>

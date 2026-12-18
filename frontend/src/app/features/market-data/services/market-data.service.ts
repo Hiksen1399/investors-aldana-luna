@@ -33,6 +33,11 @@ export class MarketDataService {
     return this.http.put<{ data: AssetMapping }>(`${this.base}/market-data/assets/${assetId}/mapping`, body);
   }
 
+  /** SPEC-003: estado y cupo de la cadena de proveedores (sin keys). */
+  providers() {
+    return this.http.get<{ data: Array<{ key: string; name: string; configured: boolean; perMinute: number; usedThisMinute: number; perDay: number; usedToday: number }> }>(`${this.base}/market-data/providers`);
+  }
+
   liveSummary(portfolioId: string) {
     return this.http.get<{ data: LivePortfolioSummary }>(`${this.base}/portfolios/${portfolioId}/live-summary`);
   }

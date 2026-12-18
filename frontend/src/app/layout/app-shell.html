@@ -19,9 +19,9 @@
   <section class="content-area">
     <header class="desktop-header">
       <strong>{{ currentTitle() }}</strong>
-      <div><span>{{ today | date:'d \'de\' MMMM \'de\' y' }}</span><i></i><span>{{ today | date:'HH:mm' }}</span><button title="Actualizar" (click)="reload()"><i class="bi bi-arrow-clockwise"></i></button></div>
+      <div><span>{{ today | date:'d \'de\' MMMM \'de\' y' }}</span><i></i><span>{{ today | date:'HH:mm' }}</span><a class="bell" routerLink="/app/configuracion" [queryParams]="{ seccion: 'notificaciones' }" [attr.title]="notifications.unread() ? notifications.unread() + ' notificación(es) sin leer' : 'Notificaciones'" aria-label="Notificaciones"><i class="bi bi-bell"></i>@if (notifications.unread()) { <span class="badge">{{ notifications.unread() > 9 ? '9+' : notifications.unread() }}</span> }</a><button title="Actualizar" (click)="reload()"><i class="bi bi-arrow-clockwise"></i></button></div>
     </header>
-    <header class="mobile-header"><button (click)="menuOpen.set(true)"><i class="bi bi-list"></i></button><strong>Mi Portafolio</strong><span>{{ currentTitle() }}</span></header>
+    <header class="mobile-header"><button (click)="menuOpen.set(true)"><i class="bi bi-list"></i></button><strong>Mi Portafolio</strong><a class="bell" routerLink="/app/configuracion" [queryParams]="{ seccion: 'notificaciones' }" aria-label="Notificaciones"><i class="bi bi-bell"></i>@if (notifications.unread()) { <span class="badge">{{ notifications.unread() > 9 ? '9+' : notifications.unread() }}</span> }</a></header>
     <router-outlet />
   </section>
 </div>

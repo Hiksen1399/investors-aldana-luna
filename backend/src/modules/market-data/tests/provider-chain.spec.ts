@@ -163,7 +163,7 @@ describe('Resolución validada (RF-03, RF-06)', () => {
     const alpha = fakeProvider('ALPHA_VANTAGE', { search: [{ symbol: 'SAP.DEX', name: 'SAP SE', exchange: 'XETRA', micCode: null, country: 'Germany', currency: 'EUR', instrumentType: 'Equity' }], quote: () => quote('ALPHA_VANTAGE', '201.5', '') });
     const repository = { findAssetForResolution: vi.fn().mockResolvedValue(sapAsset), saveMapping: vi.fn().mockResolvedValue({ id: 'new' }), upsertLatestQuote: vi.fn(), setResolution: vi.fn(), deactivateMapping: vi.fn() };
     const chain = createProviderChain({ 'twelve-data': entry('twelve-data', twelve), 'alpha-vantage': entry('alpha-vantage', alpha) }, ['twelve-data', 'alpha-vantage']);
-    const outcome = await new AssetPriceResolver(repository as never, chain).resolve('asset-1');
+    const outcome = await new AssetPriceResolver(repository as never, chain, { notifyAssetHolders: vi.fn() }).resolve('asset-1');
     expect(outcome).toBe('RESOLVED');
     expect(repository.saveMapping).toHaveBeenCalledTimes(1);
     expect(repository.saveMapping).toHaveBeenCalledWith('asset-1', 'alpha-vantage', expect.objectContaining({ providerSymbol: 'SAP.DEX', origin: 'AUTO', validatedAt: expect.any(Date) }));
@@ -174,9 +174,12 @@ describe('Resolución validada (RF-03, RF-06)', () => {
   it('ningún proveedor lo cubre → UNSUPPORTED; si fue por límite → PENDING', async () => {
     const none = fakeProvider('TWELVE_DATA', { search: [] });
     const repository = { findAssetForResolution: vi.fn().mockResolvedValue({ ...sapAsset, providerSymbols: [] }), saveMapping: vi.fn(), upsertLatestQuote: vi.fn(), setResolution: vi.fn(), deactivateMapping: vi.fn() };
-    expect(await new AssetPriceResolver(repository as never, createProviderChain({ 'twelve-data': entry('twelve-data', none) }, ['twelve-data'])).resolve('asset-1')).toBe('UNSUPPORTED');
+    const notifier = { notifyAssetHolders: vi.fn().mockResolvedValue(1) };
+    expect(await new AssetPriceResolver(repository as never, createProviderChain({ 'twelve-data': entry('twelve-data', none) }, ['twelve-data']), notifier).resolve('asset-1')).toBe('UNSUPPORTED');
+    // SPEC-003 RF-07 (a): avisa a quienes tienen el activo.
+    expect(notifier.notifyAssetHolders).toHaveBeenCalledWith('asset-1', expect.objectContaining({ type: 'WARNING', link: '/app/dashboard' }));
     const limited = fakeProvider('TWELVE_DATA', { search: searchSap, fail: new MarketDataProviderError('RATE_LIMIT_EXCEEDED', 'x', true) });
-    expect(await new AssetPriceResolver(repository as never, createProviderChain({ 'twelve-data': entry('twelve-data', limited) }, ['twelve-data'])).resolve('asset-1')).toBe('PENDING');
+    expect(await new AssetPriceResolver(repository as never, createProviderChain({ 'twelve-data': entry('twelve-data', limited) }, ['twelve-data']), { notifyAssetHolders: vi.fn() }).resolve('asset-1')).toBe('PENDING');
   });
 });
 

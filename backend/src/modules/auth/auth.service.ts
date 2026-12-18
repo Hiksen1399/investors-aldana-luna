@@ -4,6 +4,7 @@ import { env } from '../../shared/config/env.js';
 import { prisma } from '../../shared/database/prisma.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { hashToken, newOpaqueToken, signAccessToken } from '../../shared/security/tokens.js';
+import { describeUserAgent } from './user-agent.js';
 
 type ClientMeta = { ipAddress?: string; userAgent?: string };
 
@@ -121,12 +122,35 @@ export const authService = {
     await prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   },
 
-  async sessions(userId: string) {
-    return prisma.session.findMany({
+  /** SPEC-003 RF-04: sesiones activas con la actual marcada (se identifica por la cookie de refresco). */
+  async sessions(userId: string, currentSessionId?: string) {
+    const rows = await prisma.session.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
       select: { id: true, ipAddress: true, userAgent: true, lastUsedAt: true, expiresAt: true, createdAt: true },
       orderBy: { lastUsedAt: 'desc' },
     });
+    return rows.map((row) => ({ ...row, ...describeUserAgent(row.userAgent), current: row.id === currentSessionId }));
+  },
+
+  /** SPEC-003 RF-03: cierra todas las sesiones menos la actual. */
+  async revokeOtherSessions(userId: string, currentSessionId?: string) {
+    const result = await prisma.session.updateMany({ where: { userId, revokedAt: null, ...(currentSessionId ? { id: { not: currentSessionId } } : {}) }, data: { revokedAt: new Date() } });
+    await prisma.auditLog.create({ data: { actorUserId: userId, action: 'auth.sessions.revoke_others', entityType: 'user', entityId: userId, metadata: { revoked: result.count } } });
+    return { revoked: result.count };
+  },
+
+  /** SPEC-003 RF-02: cambio de contraseña con la actual; cierra las demás sesiones y conserva la actual. */
+  async changePassword(userId: string, input: { currentPassword: string; newPassword: string }, currentSessionId?: string, meta: ClientMeta = {}) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!await argon2.verify(user.passwordHash, input.currentPassword)) throw new HttpError(400, 'La contraseña actual no es correcta.', 'INVALID_CURRENT_PASSWORD');
+    if (input.currentPassword === input.newPassword) throw new HttpError(422, 'La nueva contraseña debe ser distinta de la actual.', 'SAME_PASSWORD');
+    const passwordHash = await argon2.hash(input.newPassword, { type: argon2.argon2id });
+    const [, revoked] = await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null } }),
+      prisma.session.updateMany({ where: { userId, revokedAt: null, ...(currentSessionId ? { id: { not: currentSessionId } } : {}) }, data: { revokedAt: new Date() } }),
+      prisma.auditLog.create({ data: { actorUserId: userId, action: 'auth.password.change', entityType: 'user', entityId: userId, ipAddress: meta.ipAddress, userAgent: meta.userAgent?.slice(0, 500) } }),
+    ]);
+    return { message: 'Contraseña actualizada. Cerramos tus otras sesiones por seguridad.', revokedSessions: revoked.count };
   },
 
   async revokeSession(userId: string, sessionId: string) {

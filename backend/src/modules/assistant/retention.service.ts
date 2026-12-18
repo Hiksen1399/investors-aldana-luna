@@ -1,5 +1,6 @@
 import { prisma } from '../../shared/database/prisma.js';
 import { HttpError } from '../../shared/errors/http-error.js';
+import { notificationService, notifySafely } from '../notifications/notification.service.js';
 
 /**
  * Retención de conversaciones elegida por el usuario (SPEC-002 D-05, RF-04b).
@@ -41,13 +42,21 @@ export const retentionService = {
 
   /** Ejecución diaria: borra las conversaciones vencidas según el plazo de cada usuario (CA-19). */
   async purge(now = new Date()) {
-    const deleted = await prisma.$executeRaw`
+    const rows = await prisma.$queryRaw<Array<{ user_id: string }>>`
       DELETE FROM assistant_conversations c
       USING user_profiles p
       WHERE p.user_id = c.user_id
         AND p.assistant_retention_days IS NOT NULL
-        AND c.last_activity_at < ${now}::timestamptz - make_interval(days => p.assistant_retention_days)`;
+        AND c.last_activity_at < ${now}::timestamptz - make_interval(days => p.assistant_retention_days)
+      RETURNING c.user_id`;
+    const deleted = rows.length;
     if (deleted) await prisma.auditLog.create({ data: { action: 'assistant.retention.purge', entityType: 'assistant_conversation', metadata: { deleted } } });
+    // SPEC-003 RF-07 (c): aviso a cada usuario afectado.
+    const perUser = new Map<string, number>();
+    for (const row of rows) perUser.set(row.user_id, (perUser.get(row.user_id) ?? 0) + 1);
+    for (const [userId, count] of perUser) {
+      notifySafely(() => notificationService.notify(userId, { type: 'INFO', title: 'Conversaciones del asistente eliminadas', message: `Se borraron ${count} conversación(es) sin actividad según tu plazo de retención. Tus operaciones no se tocan.`, link: '/app/configuracion?seccion=asistente' }));
+    }
     return deleted;
   },
 };

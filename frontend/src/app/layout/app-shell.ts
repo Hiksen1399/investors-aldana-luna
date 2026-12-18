@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { NotificationsStore } from '../core/settings.service';
 
 @Component({
   selector: 'app-shell',
@@ -12,6 +13,8 @@ import { AuthService } from '../core/auth.service';
 })
 export class AppShell {
   readonly auth = inject(AuthService);
+  /** SPEC-003 RF-06: contador de notificaciones no leídas. */
+  readonly notifications = inject(NotificationsStore);
   private readonly router = inject(Router);
   readonly menuOpen = signal(false);
   readonly today = new Date();
@@ -31,7 +34,9 @@ export class AppShell {
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd)).subscribe((event) => {
       const segment = event.urlAfterRedirects.split('?')[0].split('/').filter(Boolean).at(-1) ?? 'dashboard';
       this.currentTitle.set(titles[segment] ?? 'Mi Portafolio');
+      this.notifications.refresh();
     });
+    this.notifications.start();
   }
   reload() { location.reload(); }
 }

@@ -1,1 +1,23 @@
-<main class="page"><header class="page-heading"><div><h1>Configuración</h1><p>Administra tu perfil, seguridad e integraciones.</p></div></header><section class="settings-grid"><aside class="card"><a [class.active]="section()==='perfil'" (click)="section.set('perfil')" href="javascript:void(0)"><i class="bi bi-person"></i> Perfil</a><a [class.active]="section()==='asistente'" (click)="section.set('asistente')" href="javascript:void(0)"><i class="bi bi-stars"></i> Asistente IA</a><a><i class="bi bi-shield-lock"></i> Seguridad</a><a><i class="bi bi-display"></i> Sesiones activas</a><a><i class="bi bi-bell"></i> Notificaciones</a><a><i class="bi bi-plug"></i> Integraciones</a></aside>@if(section()==='asistente'){<app-assistant-settings />}@else{<article class="card profile"><span>INFORMACIÓN PERSONAL</span><h2>Tu perfil</h2><div class="profile-head"><span class="avatar">{{(auth.user()?.profile?.fullName||'U').charAt(0)}}</span><div><strong>{{auth.user()?.profile?.fullName}}</strong><small>{{auth.user()?.email}}</small></div></div><div class="details"><div><small>ZONA HORARIA</small><strong>{{auth.user()?.profile?.timezone}}</strong></div><div><small>IDIOMA</small><strong>Español (Colombia)</strong></div><div><small>MONEDA PREFERIDA</small><strong>{{auth.user()?.profile?.baseCurrencyCode}}</strong></div><div><small>ESTADO</small><strong class="active-status"><i class="bi bi-check-circle"></i> Cuenta activa</strong></div></div><footer><button class="button secondary" (click)="auth.logout()"><i class="bi bi-box-arrow-right"></i> Cerrar sesión en este dispositivo</button></footer></article>}</section></main>
+<main class="page">
+  <header class="page-heading"><div><h1>Configuración</h1><p>Administra tu perfil, seguridad e integraciones.</p></div></header>
+  <section class="settings-grid">
+    <aside class="card">
+      @for (item of menu; track item.id) {
+        <a [class.active]="section() === item.id" (click)="go(item.id)" (keydown.enter)="go(item.id)" tabindex="0" role="button" [attr.aria-current]="section() === item.id ? 'page' : null">
+          <i [class]="item.icon"></i> {{ item.label }}
+          @if (item.id === 'notificaciones' && notifications.unread()) { <span class="count">{{ notifications.unread() }}</span> }
+        </a>
+      }
+    </aside>
+    @switch (section()) {
+      @case ('seguridad') { <app-security-settings /> }
+      @case ('sesiones') { <app-sessions-settings /> }
+      @case ('notificaciones') { <app-notifications-settings /> }
+      @case ('integraciones') { <app-integrations-settings /> }
+      @case ('asistente') { <app-assistant-settings /> }
+      @default {
+        <article class="card profile"><span>INFORMACIÓN PERSONAL</span><h2>Tu perfil</h2><div class="profile-head"><span class="avatar">{{(auth.user()?.profile?.fullName||'U').charAt(0)}}</span><div><strong>{{auth.user()?.profile?.fullName}}</strong><small>{{auth.user()?.email}}</small></div></div><div class="details"><div><small>ZONA HORARIA</small><strong>{{auth.user()?.profile?.timezone}}</strong></div><div><small>IDIOMA</small><strong>Español (Colombia)</strong></div><div><small>MONEDA PREFERIDA</small><strong>{{auth.user()?.profile?.baseCurrencyCode}}</strong></div><div><small>ESTADO</small><strong class="active-status"><i class="bi bi-check-circle"></i> Cuenta activa</strong></div></div><footer><button class="button secondary" (click)="auth.logout()"><i class="bi bi-box-arrow-right"></i> Cerrar sesión en este dispositivo</button></footer></article>
+      }
+    }
+  </section>
+</main>

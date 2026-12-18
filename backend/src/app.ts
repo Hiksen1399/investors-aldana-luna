@@ -13,6 +13,7 @@ import { referenceRouter } from './modules/reference/reference.routes.js';
 import { importRouter, importRowRouter } from './modules/imports/import.routes.js';
 import { livePortfolioRouter, marketDataRouter } from './modules/market-data/market-data.routes.js';
 import { assistantRouter } from './modules/assistant/assistant.routes.js';
+import { notificationRouter } from './modules/notifications/notification.routes.js';
 
 const openApiDocument = {
   openapi: '3.0.3',
@@ -72,6 +73,7 @@ app.use('/api/import-rows', importRowRouter);
 app.use('/api/market-data', marketDataRouter);
 app.use('/api/portfolios', livePortfolioRouter);
 app.use('/api/assistant', assistantRouter);
+app.use('/api/notifications', notificationRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

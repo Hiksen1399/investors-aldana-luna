@@ -1,0 +1,26 @@
+<article class="card section">
+  <span class="eyebrow">NOTIFICACIONES</span>
+  <h2>Avisos de tu cuenta</h2>
+  <p class="intro">Te avisamos cuando un activo se queda sin precio de mercado, cuando llega una importación desde Outlook por revisar y cuando se borran conversaciones antiguas del asistente.</p>
+
+  <div class="toolbar">
+    <span class="pill" [class.info]="unread() > 0">{{ unread() }} sin leer</span>
+    <button class="button secondary" type="button" [disabled]="!unread()" (click)="readAll()"><i class="bi bi-check2-all"></i> Marcar todas como leídas</button>
+  </div>
+
+  @if (loading()) { <p class="empty"><i class="bi bi-arrow-repeat spin"></i> Cargando…</p> }
+  <div class="list">
+    @for (item of items(); track item.id) {
+      <div [class]="'item t-' + item.type.toLowerCase() + (item.readAt ? '' : ' unread')" (click)="open(item)" (keydown.enter)="open(item)" tabindex="0" role="button">
+        <span class="icon"><i [class]="icon(item.type)"></i></span>
+        <div class="info">
+          <strong>{{ item.title }}</strong>
+          <p>{{ item.message }}</p>
+          <small>{{ item.createdAt | date: 'd MMM y, HH:mm' }}@if (item.link) { · <span class="go">Ver <i class="bi bi-arrow-right"></i></span> }</small>
+        </div>
+        <button class="del" type="button" title="Eliminar" aria-label="Eliminar notificación" (click)="remove(item, $event)"><i class="bi bi-trash3"></i></button>
+      </div>
+    } @empty { @if (!loading()) { <div class="empty"><i class="bi bi-bell-slash"></i><br />No tienes notificaciones.</div> } }
+  </div>
+  @if (error()) { <p class="error-banner">{{ error() }}</p> }
+</article>

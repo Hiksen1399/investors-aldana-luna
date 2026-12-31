@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeminiLlmProvider, type GeminiClient } from '../llm/gemini.provider.js';
 import type { LlmStreamEvent, LlmTurnRequest } from '../llm/llm.types.js';
 
-type Behavior = 'ok' | 'hang-connect' | 'hang-first-chunk' | 'hang-middle';
+type Behavior = 'ok' | 'busy' | 'hang-connect' | 'hang-first-chunk' | 'hang-middle';
 const chunk = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
 const never = (signal?: AbortSignal) => new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
 
@@ -14,6 +14,7 @@ function setup(behaviors: Record<string, Behavior>) {
     const signal = params.config!.abortSignal!;
     signals.push(signal);
     const behavior = behaviors[params.model];
+    if (behavior === 'busy') throw Object.assign(new Error('UNAVAILABLE'), { status: 503 });
     if (behavior === 'hang-connect') await never(signal);
     return (async function* () {
       if (behavior === 'hang-first-chunk') await never(signal);
@@ -59,6 +60,13 @@ describe('Gemini lento (SPEC-004)', () => {
     await vi.advanceTimersByTimeAsync(12_000);
     await later;
     expect(calls.slice(3)).toEqual(['lento', 'respaldo']);
+  });
+
+  it('también evita un modelo saturado (503)', async () => {
+    const { provider, calls } = setup({ lento: 'busy', respaldo: 'ok' });
+    await collect(provider);
+    await collect(provider);
+    expect(calls).toEqual(['lento', 'respaldo', 'respaldo']);
   });
 
   it('no cambia nada si el principal responde', async () => {

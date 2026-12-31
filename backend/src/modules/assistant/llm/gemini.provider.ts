@@ -71,7 +71,7 @@ async function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => voi
   }
 }
 
-/** Tiempo durante el que se evita un modelo que no respondió a tiempo. */
+/** Tiempo durante el que se evita un modelo lento o saturado. */
 const SLOW_MODEL_COOLDOWN_MS = 5 * 60_000;
 /** El último modelo disponible tiene más margen; también es el máximo entre fragmentos. Vercel corta a los 120 s. */
 const PATIENT_TIMEOUT_MS = 45_000;
@@ -150,6 +150,7 @@ export class GeminiLlmProvider implements LlmProvider {
           continue;
         }
         if (transient && modelIndex < models.length - 1) {
+          this.slowUntil.set(usedModel, Date.now() + SLOW_MODEL_COOLDOWN_MS);
           console.warn(`[assistant] ${usedModel} saturado (${status}); se usa el modelo de respaldo ${models[modelIndex + 1]}.`);
           modelIndex++;
           attempt = -1;

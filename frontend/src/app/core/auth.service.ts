@@ -21,6 +21,11 @@ export class AuthService {
     );
   }
 
+  /** Si no se puede consultar, se asume abierto: el backend decide igualmente al registrar. */
+  signupOpen(): Observable<boolean> {
+    return this.http.get<{ data: { open: boolean } }>(`${environment.apiUrl}/auth/signup-status`).pipe(map(({ data }) => data.open), catchError(() => of(true)));
+  }
+
   register(input: { fullName: string; email: string; password: string; timezone: string }) {
     return this.http.post<{ user: User; accessToken: string }>(`${environment.apiUrl}/auth/register`, input, { withCredentials: true }).pipe(
       tap((result) => this.setSession(result.accessToken, result.user)),

@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './shared/config/env.js';
+import { clientIp } from './shared/middleware/client-ip.js';
 import { errorHandler, notFoundHandler } from './shared/middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { portfolioRouter } from './modules/portfolios/portfolio.routes.js';
@@ -56,6 +57,7 @@ const openApiDocument = {
 
 export const app = express();
 app.set('trust proxy', env.TRUST_PROXY_HOPS);
+app.use(clientIp);
 app.use(helmet({ contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false }));
 app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 app.use(express.json({ limit: '18mb' }));

@@ -21,6 +21,10 @@
       <h2>{{ mode === 'login' ? 'Continúa construyendo tu futuro' : 'Empieza a ver el panorama completo' }}</h2>
       <p class="subtitle">{{ mode === 'login' ? 'Ingresa con tus datos para ver tu portafolio.' : 'Configura tu espacio personal en menos de un minuto.' }}</p>
 
+      @if (mode === 'register' && signupOpen() === false) {
+        <p class="signup-note"><i class="bi bi-lock"></i> El registro es solo por invitación. Usa el correo que autorizó el administrador.</p>
+      }
+
       <form [formGroup]="form" (ngSubmit)="submit()">
         @if (mode === 'register') {
           <label>Nombre completo
@@ -41,10 +45,13 @@
           {{ loading() ? 'Procesando…' : (mode === 'login' ? 'Iniciar sesión' : 'Crear mi cuenta') }} <i class="bi bi-arrow-right"></i>
         </button>
       </form>
-      <p class="switch-copy">
-        {{ mode === 'login' ? '¿Aún no tienes cuenta?' : '¿Ya tienes una cuenta?' }}
-        <a [routerLink]="mode === 'login' ? '/registro' : '/login'">{{ mode === 'login' ? 'Regístrate gratis' : 'Inicia sesión' }}</a>
-      </p>
+      @if (mode === 'register') {
+        <p class="switch-copy">¿Ya tienes una cuenta? <a routerLink="/login">Inicia sesión</a></p>
+      } @else if (signupOpen()) {
+        <p class="switch-copy">¿Aún no tienes cuenta? <a routerLink="/registro">Regístrate gratis</a></p>
+      } @else if (signupOpen() === false) {
+        <p class="switch-copy">Acceso solo por invitación</p>
+      }
     </div>
   </section>
 </main>

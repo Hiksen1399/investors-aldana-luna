@@ -10,7 +10,7 @@ Orden: **Supabase → Railway → Vercel → datos → Outlook → dominio**. La
 3. **Connect → Session pooler**: copia la cadena (puerto **5432**) y reemplaza `[YOUR-PASSWORD]`. Es tu `DATABASE_URL`.
 
 ## 2. Railway (backend)
-1. En https://railway.com: **New Project → Deploy from GitHub repo** y elige el repositorio. Deja **Root Directory** vacío.
+1. En https://railway.com: **New Project → Deploy from GitHub repo** y elige el repositorio. Si crea un servicio `frontend`, bórralo. En el del backend deja vacíos **Root Directory**, **Custom Build Command** y **Custom Start Command**.
 2. En **Variables** agrega:
 
 | Variable | Valor |
@@ -18,7 +18,9 @@ Orden: **Supabase → Railway → Vercel → datos → Outlook → dominio**. La
 | `RAILWAY_DOCKERFILE_PATH` | `backend/Dockerfile` |
 | `DATABASE_URL` | la cadena de Supabase, con `?sslmode=require` al final |
 | `FRONTEND_URL` | `https://pendiente.vercel.app` (se corrige en el paso 3) |
+| `PORT` | `3000` |
 | `TRUST_PROXY_HOPS` | `2` |
+| `PROXY_SECRET` | un secreto nuevo; el mismo valor va en Vercel |
 | `SIGNUP_ALLOWED_EMAILS` | los correos que pueden registrarse, separados por coma (vacía = cualquiera) |
 | `JWT_ACCESS_SECRET` | un secreto nuevo |
 | `INBOUND_EMAIL_SECRET` | otro secreto nuevo |
@@ -28,7 +30,7 @@ Orden: **Supabase → Railway → Vercel → datos → Outlook → dominio**. La
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | las de tu `backend/.env` |
 | `MICROSOFT_REDIRECT_URI` | `https://pendiente.vercel.app/api/imports/outlook/callback` (se corrige en el paso 3) |
 
-   No agregues `PORT` ni `NODE_ENV`. Genera cada secreto con este comando, una vez por secreto:
+   No agregues `NODE_ENV`. Genera cada secreto con este comando, una vez por secreto:
 
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -40,11 +42,13 @@ El primer arranque crea las tablas y relaciones en Supabase.
 
 ## 3. Vercel (frontend)
 1. En https://vercel.com: **Add New → Project**, importa el repositorio y elige **Root Directory** = `frontend`.
-2. Agrega la variable `BACKEND_URL` = `https://TU-DOMINIO.up.railway.app` (sin `/api`).
+2. Agrega la variable `BACKEND_URL` = `https://TU-DOMINIO.up.railway.app` (sin `/api`), y `PROXY_SECRET` con el mismo valor que en Railway.
 3. **Deploy**. Copia la URL final, por ejemplo `https://mi-portafolio.vercel.app`.
 4. Vuelve a Railway y corrige `FRONTEND_URL` y `MICROSOFT_REDIRECT_URI` con esa URL.
 
 Si cambias `BACKEND_URL`, vuelve a desplegar en Vercel: el valor se lee al construir.
+
+**Sin acceso a la cuenta dueña del repositorio** se publica con el CLI desde un clon limpio (nunca desde la carpeta de trabajo, que tiene archivos `.env`): `vercel link` y `BACKEND_URL=... vercel deploy --prod` en la raíz. En ese caso cada cambio se publica a mano.
 
 ## 4. Copiar los datos de Docker a Supabase
 Hazlo **antes** de crear una cuenta en la web nueva: el script se detiene si ya hay usuarios.

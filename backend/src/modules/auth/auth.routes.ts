@@ -28,6 +28,9 @@ function setRefreshCookie(res: Response, token: string, expires: Date) {
   });
 }
 
+/** Público: la pantalla de acceso lo usa para no ofrecer un registro que está cerrado (SPEC-004 RF-05). */
+router.get('/signup-status', (_req, res) => { res.json({ data: { open: env.SIGNUP_ALLOWED_EMAILS.length === 0 } }); });
+
 router.post('/register', authLimiter, async (req, res) => {
   const result = await authService.register(registerSchema.parse(req.body), clientMeta(req));
   setRefreshCookie(res, result.refreshToken, result.refreshExpiresAt);

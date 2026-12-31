@@ -16,7 +16,17 @@ Se usó la imagen de producción, un PostgreSQL 17 temporal que imita a Supabase
 | Registro fuera de la lista | 403 `SIGNUP_NOT_ALLOWED` |
 | Navegador: iniciar sesión y recargar | La sesión se conserva; la API se llama en el mismo dominio |
 
+## Producción (2026-12-31)
+
+| Criterio | Resultado |
+|---|---|
+| CA-01 | Inicio de sesión y recarga correctos en Chrome. Falta Safari e incógnito. |
+| CA-02 | 23 filas copiadas; conteos iguales en las 33 tablas; usuario y mensajes idénticos |
+| CA-04 | El asistente respondió a través de Vercel, pero tardó más de un minuto: Gemini 3.8 Flash estaba lento y no había tiempo máximo. Corregido (RNF-07). |
+| CA-05 | Un envío de 17 MB llega al backend a través de Vercel. Falta probar una imagen y un PDF reales. |
+| CA-06 | Fallaba: se veía la IP de Vercel. Corregido con D-09. |
+| CA-07 | La Data API no devuelve datos; 0 tablas sin RLS y 0 permisos públicos |
+
 ## Sin verificar todavía
-- CA-01 a CA-09 en los servicios reales.
-- El service worker no se registró en el navegador integrado de pruebas, aunque el archivo se sirve bien. Se revisa en Vercel (CA-09).
-- El Session pooler real de Supabase y las cabeceras reales de Vercel y Railway.
+- CA-03 (operaciones) y CA-08 (Outlook).
+- CA-09: el service worker no se registra en el navegador integrado de pruebas, aunque el archivo se sirve bien. Falta comprobarlo en Chrome.

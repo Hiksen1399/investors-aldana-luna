@@ -8,6 +8,8 @@ export const envSchema = z.object({
   FRONTEND_URL: z.string().url().default('http://localhost:4200'),
   // SPEC-004 · Proxies de confianza delante del backend (local: 1; Vercel + Railway: 2). Define de dónde sale la IP del cliente.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+  // SPEC-004 · Secreto compartido con Vercel. Solo si coincide se acepta la IP del visitante que envía Vercel.
+  PROXY_SECRET: z.string().default(''),
   // SPEC-004 · Correos que pueden crear cuenta, separados por coma. Vacía = registro abierto.
   SIGNUP_ALLOWED_EMAILS: z.string().default('').transform((value) => value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
   JWT_ACCESS_SECRET: z.string().min(32).default('development-only-secret-change-me-now'),
@@ -45,6 +47,8 @@ export const envSchema = z.object({
   GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
   // Modelos de respaldo (separados por coma) si el principal está saturado.
   GEMINI_FALLBACK_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  // Si el modelo no empieza a responder en este tiempo, se usa el de respaldo y se evita el lento por unos minutos.
+  GEMINI_FIRST_CHUNK_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(12_000),
   ASSISTANT_MAX_TOOL_ITERATIONS: z.coerce.number().int().min(1).max(20).default(8),
   ASSISTANT_DAILY_MESSAGES: z.coerce.number().int().min(1).default(100),
   ASSISTANT_DAILY_IMAGES: z.coerce.number().int().min(0).default(20),
@@ -58,6 +62,7 @@ export const envSchema = z.object({
   if (isExample(value.JWT_ACCESS_SECRET)) reject('JWT_ACCESS_SECRET', 'Genera un secreto propio para producción.');
   if (isExample(value.INBOUND_EMAIL_SECRET)) reject('INBOUND_EMAIL_SECRET', 'Genera un secreto propio para producción.');
   if (value.TOKEN_ENCRYPTION_KEY.length < 32 || isExample(value.TOKEN_ENCRYPTION_KEY)) reject('TOKEN_ENCRYPTION_KEY', 'Debe ser una clave propia de al menos 32 caracteres.');
+  if (value.PROXY_SECRET && value.PROXY_SECRET.length < 32) reject('PROXY_SECRET', 'Debe tener al menos 32 caracteres.');
   if (!value.FRONTEND_URL.startsWith('https://')) reject('FRONTEND_URL', 'Debe ser la URL https del frontend.');
   if (/@(localhost|127\.0\.0\.1)[:/]/.test(value.DATABASE_URL)) reject('DATABASE_URL', 'Apunta a localhost; usa la base de producción.');
 });

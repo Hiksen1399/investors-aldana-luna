@@ -54,16 +54,41 @@ export function toGeminiContents(history: LlmContent[], targetModel: string, def
   });
 }
 
+type GeminiStream = AsyncGenerator<import('@google/genai').GenerateContentResponse>;
+export type GeminiClient = { models: { generateContentStream(params: Parameters<GoogleGenAI['models']['generateContentStream']>[0]): Promise<GeminiStream> } };
+
+class SlowModelError extends Error {}
+
+/** Espera como máximo `ms`; si se agota, cancela la petición con `onTimeout`. */
+async function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { reject(new SlowModelError()); onTimeout(); }, ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Tiempo durante el que se evita un modelo que no respondió a tiempo. */
+const SLOW_MODEL_COOLDOWN_MS = 5 * 60_000;
+/** El último modelo disponible tiene más margen; también es el máximo entre fragmentos. Vercel corta a los 120 s. */
+const PATIENT_TIMEOUT_MS = 45_000;
+
 /** Adaptador de Gemini Developer API (Google AI Studio). SPEC-002 §3.1, D-09. */
 export class GeminiLlmProvider implements LlmProvider {
   readonly name = 'gemini';
-  private client?: GoogleGenAI;
+  private readonly slowUntil = new Map<string, number>();
 
   constructor(
     private readonly apiKey = env.GEMINI_API_KEY,
     readonly model = env.GEMINI_MODEL,
     private readonly fallbackModels: string[] = env.GEMINI_FALLBACK_MODEL.split(',').map((item) => item.trim()).filter(Boolean),
     private readonly retryDelaysMs = [1_000, 2_500],
+    private readonly firstChunkTimeoutMs = env.GEMINI_FIRST_CHUNK_TIMEOUT_MS,
+    private client?: GeminiClient,
+    private readonly patientTimeoutMs = PATIENT_TIMEOUT_MS,
   ) {}
 
   isConfigured() { return Boolean(this.apiKey); }
@@ -72,30 +97,52 @@ export class GeminiLlmProvider implements LlmProvider {
     if (!this.isConfigured()) throw new LlmProviderError('El asistente no está configurado.', 'NOT_CONFIGURED');
     this.client ??= new GoogleGenAI({ apiKey: this.apiKey });
     const collected: LlmPart[] = [];
-    let stream: AsyncGenerator<import('@google/genai').GenerateContentResponse> | undefined;
+    let stream: GeminiStream | undefined;
+    let next: IteratorResult<import('@google/genai').GenerateContentResponse> | undefined;
+    let attemptAbort = new AbortController();
     // Se prefiere el modelo que ya respondió en este turno; los demás quedan como respaldo.
     const chain = [this.model, ...this.fallbackModels];
-    const models = [...new Set(request.model ? [request.model, ...chain] : chain)];
+    const preferred = [...new Set(request.model ? [request.model, ...chain] : chain)];
+    const isSlow = (model: string) => (this.slowUntil.get(model) ?? 0) > Date.now();
+    const models = [...preferred.filter((model) => !isSlow(model)), ...preferred.filter(isSlow)];
     let modelIndex = 0;
     let usedModel = models[0]!;
     // Reintentos con espera progresiva ante saturación temporal (500, 503, 429); si persiste, pasa al modelo de respaldo.
-    for (let attempt = 0; !stream; attempt++) {
+    for (let attempt = 0; !next; attempt++) {
       usedModel = models[modelIndex]!;
+      const isLast = modelIndex === models.length - 1;
+      const abort = attemptAbort = new AbortController();
       const contents = toGeminiContents(request.history, usedModel, this.model);
       try {
-        stream = await this.client.models.generateContentStream({
+        // El límite cubre la conexión y el primer fragmento: un modelo saturado puede aceptar la petición y no responder.
+        const client = this.client;
+        const open = async () => {
+          const opened = await client.models.generateContentStream({
           model: usedModel,
           contents,
           config: {
             systemInstruction: request.systemInstruction,
             temperature: 0.3,
-            abortSignal: request.signal,
+            abortSignal: request.signal ? AbortSignal.any([request.signal, abort.signal]) : abort.signal,
             ...(request.tools.length ? {
               tools: [{ functionDeclarations: request.tools.map((tool) => ({ name: tool.name, description: tool.description, parametersJsonSchema: tool.inputSchema })) }],
             } : {}),
           },
-        });
+          });
+          return { opened, first: await opened.next() };
+        };
+        const result = await withTimeout(open(), isLast ? this.patientTimeoutMs : this.firstChunkTimeoutMs, () => abort.abort());
+        stream = result.opened;
+        next = result.first;
       } catch (error) {
+        if (error instanceof SlowModelError && !request.signal?.aborted) {
+          this.slowUntil.set(usedModel, Date.now() + SLOW_MODEL_COOLDOWN_MS);
+          if (isLast) throw this.slowError();
+          console.warn(`[assistant] ${usedModel} no respondió a tiempo; se usa el modelo de respaldo ${models[modelIndex + 1]}.`);
+          modelIndex++;
+          attempt = -1;
+          continue;
+        }
         const status = (error as { status?: number })?.status ?? 0;
         const transient = [429, 500, 503].includes(status) && !request.signal?.aborted;
         if (transient && attempt < this.retryDelaysMs.length) {
@@ -112,7 +159,9 @@ export class GeminiLlmProvider implements LlmProvider {
       }
     }
     try {
-      for await (const chunk of stream) {
+      const active = stream!;
+      for (; !next.done; next = await withTimeout(active.next(), this.patientTimeoutMs, () => attemptAbort.abort())) {
+        const chunk = next.value;
         const candidate = chunk.candidates?.[0];
         if (candidate?.finishReason && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(String(candidate.finishReason))) {
           throw new LlmProviderError('Gemini bloqueó la respuesta por sus políticas de contenido.', 'BLOCKED');
@@ -129,10 +178,15 @@ export class GeminiLlmProvider implements LlmProvider {
       }
     } catch (error) {
       if (error instanceof LlmProviderError) throw error;
+      if (error instanceof SlowModelError && !request.signal?.aborted) throw this.slowError();
       throw this.translate(error, request.signal);
     }
     const content: LlmContent = { role: 'model', model: usedModel, parts: compactParts(collected) };
     yield { type: 'done', content, model: usedModel };
+  }
+
+  private slowError() {
+    return new LlmProviderError('Gemini está tardando demasiado en este momento. Intenta de nuevo en unos minutos.', 'PROVIDER_ERROR');
   }
 
   private translate(error: unknown, signal?: AbortSignal) {

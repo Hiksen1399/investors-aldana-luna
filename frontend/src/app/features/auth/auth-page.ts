@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -15,6 +16,8 @@ export class AuthPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly mode = inject(ActivatedRoute).snapshot.data['mode'] as 'login' | 'register';
+  /** undefined mientras se consulta: así el enlace no aparece y desaparece. */
+  readonly signupOpen = toSignal(this.auth.signupOpen());
   readonly loading = signal(false);
   readonly error = signal('');
   readonly showPassword = signal(false);

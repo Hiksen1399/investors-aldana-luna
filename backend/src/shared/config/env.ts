@@ -1,11 +1,15 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1).default('postgresql://portfolio:portfolio_dev@localhost:5432/mi_portafolio?schema=public'),
   FRONTEND_URL: z.string().url().default('http://localhost:4200'),
+  // SPEC-004 · Proxies de confianza delante del backend (local: 1; Vercel + Railway: 2). Define de dónde sale la IP del cliente.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+  // SPEC-004 · Correos que pueden crear cuenta, separados por coma. Vacía = registro abierto.
+  SIGNUP_ALLOWED_EMAILS: z.string().default('').transform((value) => value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)),
   JWT_ACCESS_SECRET: z.string().min(32).default('development-only-secret-change-me-now'),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
@@ -46,6 +50,16 @@ const envSchema = z.object({
   ASSISTANT_DAILY_IMAGES: z.coerce.number().int().min(0).default(20),
   ASSISTANT_DAILY_TOKENS: z.coerce.number().int().min(1_000).default(400_000),
   ASSISTANT_HISTORY_MESSAGES: z.coerce.number().int().min(4).max(200).default(40),
+}).superRefine((value, ctx) => {
+  // SPEC-004 RNF-01: el repositorio es público, así que un secreto de ejemplo en producción equivale a no tener secreto.
+  if (value.NODE_ENV !== 'production') return;
+  const reject = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+  const isExample = (secret: string) => /replace-with|change-me|development/i.test(secret);
+  if (isExample(value.JWT_ACCESS_SECRET)) reject('JWT_ACCESS_SECRET', 'Genera un secreto propio para producción.');
+  if (isExample(value.INBOUND_EMAIL_SECRET)) reject('INBOUND_EMAIL_SECRET', 'Genera un secreto propio para producción.');
+  if (value.TOKEN_ENCRYPTION_KEY.length < 32 || isExample(value.TOKEN_ENCRYPTION_KEY)) reject('TOKEN_ENCRYPTION_KEY', 'Debe ser una clave propia de al menos 32 caracteres.');
+  if (!value.FRONTEND_URL.startsWith('https://')) reject('FRONTEND_URL', 'Debe ser la URL https del frontend.');
+  if (/@(localhost|127\.0\.0\.1)[:/]/.test(value.DATABASE_URL)) reject('DATABASE_URL', 'Apunta a localhost; usa la base de producción.');
 });
 
 export const env = envSchema.parse(process.env);

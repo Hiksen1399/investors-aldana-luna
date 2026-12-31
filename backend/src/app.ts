@@ -18,7 +18,7 @@ import { notificationRouter } from './modules/notifications/notification.routes.
 const openApiDocument = {
   openapi: '3.0.3',
   info: { title: 'Mi Portafolio API', version: '0.1.0', description: 'API del MVP para consolidación de inversiones en Hapi y XTB.' },
-  servers: [{ url: 'http://localhost:3000/api' }],
+  servers: [{ url: '/api' }],
   components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
   paths: {
     '/health': { get: { summary: 'Estado del servicio', responses: { 200: { description: 'Servicio disponible' } } } },
@@ -55,11 +55,13 @@ const openApiDocument = {
 };
 
 export const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 app.use(helmet({ contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false }));
 app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 app.use(express.json({ limit: '18mb' }));
 app.use(cookieParser());
+// SPEC-004: las respuestas llevan datos privados y pasan por el CDN de Vercel; ninguna se guarda en caché.
+app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'mi-portafolio-api', timestamp: new Date().toISOString() }));
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument, { customSiteTitle: 'Mi Portafolio API' }));

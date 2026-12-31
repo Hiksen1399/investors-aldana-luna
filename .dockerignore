@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.angular
+**/.env
+**/.env.*
+**/*.local.json
+.git
+backups
+qa
+specs
+frontend/src
+frontend/public

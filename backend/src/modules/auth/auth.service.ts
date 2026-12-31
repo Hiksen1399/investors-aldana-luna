@@ -37,6 +37,9 @@ async function issueSession(user: { id: string; email: string }, meta: ClientMet
 
 export const authService = {
   async register(input: { email: string; password: string; fullName: string; timezone: string }, meta: ClientMeta) {
+    if (env.SIGNUP_ALLOWED_EMAILS.length && !env.SIGNUP_ALLOWED_EMAILS.includes(input.email.toLowerCase())) {
+      throw new HttpError(403, 'El registro está cerrado. Pide acceso al administrador.', 'SIGNUP_NOT_ALLOWED');
+    }
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
     if (existing) throw new HttpError(409, 'Ya existe una cuenta con ese correo.', 'EMAIL_IN_USE');
 

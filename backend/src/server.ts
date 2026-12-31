@@ -5,8 +5,8 @@ import { startOutlookSyncScheduler, stopOutlookSyncScheduler } from './modules/i
 import { startAssistantRetentionScheduler, stopAssistantRetentionScheduler } from './modules/assistant/retention.scheduler.js';
 
 const server = app.listen(env.PORT, () => {
-  console.log(`Mi Portafolio API disponible en http://localhost:${env.PORT}/api`);
-  console.log(`Documentación en http://localhost:${env.PORT}/api/docs`);
+  console.log(`Mi Portafolio API disponible en el puerto ${env.PORT} (${env.NODE_ENV}), ruta /api`);
+  console.log('Documentación en /api/docs');
 });
 startOutlookSyncScheduler();
 startAssistantRetentionScheduler();
